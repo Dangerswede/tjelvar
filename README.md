@@ -108,7 +108,7 @@ Modellen läser en mening i taget. "Den" och "och Kian?" skrivs om med det man n
 ## Utveckla
 
 ```bash
-pip install pytest-homeassistant-custom-component hassil home-assistant-intents
+pip install pytest-homeassistant-custom-component && python tests/krav.py | xargs pip install
 pytest -q
 ```
 
