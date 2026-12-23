@@ -1,0 +1,393 @@
+- names: Taklampa kök
+  domain: light
+  state: 'off'
+  areas: Kök
+  attributes:
+    brightness: '128'
+- names: Köksbänk
+  domain: light
+  state: 'off'
+  areas: Kök
+  attributes:
+    brightness: '128'
+- names: Ledlist kök
+  domain: light
+  state: 'off'
+  areas: Kök
+  attributes:
+    brightness: '128'
+- names: Skrivbord
+  domain: light
+  state: 'on'
+  areas: Kontor
+  attributes:
+    brightness: '128'
+- names: Stjärna kontor
+  domain: light
+  state: 'on'
+  areas: Kontor
+  attributes:
+    brightness: '128'
+- names: Olles säng
+  domain: light
+  state: 'off'
+  areas: Sovrum
+  attributes:
+    brightness: '128'
+- names: Taklampa sovrum
+  domain: light
+  state: 'off'
+  areas: Sovrum
+  attributes:
+    brightness: '128'
+- names: Vägglampa källare h
+  domain: light
+  state: 'off'
+  areas: Källare
+  attributes:
+    brightness: '128'
+- names: Vägglampa källare v
+  domain: light
+  state: 'off'
+  areas: Källare
+  attributes:
+    brightness: '128'
+- names: Odlingslampa
+  domain: light
+  state: 'off'
+  areas: Tvättstuga
+  attributes:
+    brightness: '128'
+- names: Hallampa
+  domain: light
+  state: 'on'
+  areas: Hall
+  attributes:
+    brightness: '128'
+- names: Golvlampa
+  domain: light
+  state: 'on'
+  areas: Uterum
+  attributes:
+    brightness: '128'
+- names: Golvlampa 1
+  domain: light
+  state: 'on'
+  areas: Uterum
+  attributes:
+    brightness: '128'
+- names: Golvlampa 2
+  domain: light
+  state: 'on'
+  areas: Uterum
+  attributes:
+    brightness: '128'
+- names: Fasadbelysning
+  domain: light
+  state: 'off'
+  areas: Utomhus
+  attributes:
+    brightness: '128'
+- names: Trappa
+  domain: light
+  state: 'unavailable'
+  attributes:
+    brightness: '128'
+- names: Kaffebryggare
+  domain: switch
+  state: 'off'
+  areas: Kök
+- names: Diskmaskin Av/På
+  domain: switch
+  state: 'off'
+  areas: Kök
+- names: Kia Laddning
+  domain: switch
+  state: 'off'
+  areas: Bilar
+- names: Julgran
+  domain: switch
+  state: 'off'
+  areas: Vardagsrum
+- names: Vattenpump
+  domain: switch
+  state: 'off'
+  areas: Källare
+- names: NIBE F1245 Climate 1
+  domain: climate
+  state: 'heat'
+  areas: Pannrum
+  attributes:
+    current_temperature: '21.5'
+    temperature: '23.0'
+- names: Kia Luftkonditionering
+  domain: climate
+  state: 'off'
+  areas: Bilar
+  attributes:
+    temperature: '21.0'
+- names: Tvättstuga
+  domain: lock
+  state: 'locked'
+  areas: Tvättstuga
+- names: Dreame L10
+  domain: vacuum
+  state: 'docked'
+  areas: Hall
+- names: Automower
+  domain: lawn_mower
+  state: 'docked'
+  areas: Utomhus
+- names: Persienn sovrum
+  domain: cover
+  state: 'open'
+  areas: Sovrum
+  attributes:
+    device_class: 'blind'
+- names: Markis altan
+  domain: cover
+  state: 'closed'
+  areas: Altan
+  attributes:
+    device_class: 'awning'
+- names: Kök
+  domain: media_player
+  state: 'idle'
+  areas: Kök
+  attributes:
+    volume_level: '0.33'
+    device_class: 'speaker'
+- names: Kök
+  domain: media_player
+  state: 'off'
+  attributes:
+    device_class: 'speaker'
+- names: Kontor
+  domain: media_player
+  state: 'idle'
+  areas: Kontor
+  attributes:
+    volume_level: '0.2'
+    device_class: 'speaker'
+- names: Kontor
+  domain: media_player
+  state: 'off'
+  attributes:
+    device_class: 'speaker'
+- names: Sovrum
+  domain: media_player
+  state: 'idle'
+  areas: Sovrum
+  attributes:
+    volume_level: '0.17'
+    device_class: 'speaker'
+- names: Sovrum
+  domain: media_player
+  state: 'off'
+  attributes:
+    device_class: 'speaker'
+- names: Badrum
+  domain: media_player
+  state: 'idle'
+  areas: Badrum
+  attributes:
+    volume_level: '0.46'
+    device_class: 'speaker'
+- names: Badrum
+  domain: media_player
+  state: 'off'
+  attributes:
+    device_class: 'speaker'
+- names: Skruven
+  domain: media_player
+  state: 'idle'
+  areas: Uterum
+  attributes:
+    volume_level: '0.1'
+    device_class: 'speaker'
+- names: Huset
+  domain: media_player
+  state: 'off'
+  areas: Teknik
+  attributes:
+    device_class: 'speaker'
+- names: TV
+  domain: media_player
+  state: 'off'
+  areas: Vardagsrum
+  attributes:
+    device_class: 'tv'
+- names: Spotify Olle
+  domain: media_player
+  state: 'idle'
+  areas: Teknik
+- names: Sovrum temperatur
+  domain: sensor
+  state: '17.4'
+  areas: Sovrum
+  attributes:
+    unit_of_measurement: '°C'
+    device_class: 'temperature'
+- names: Kök temperatur
+  domain: sensor
+  state: '21.3'
+  areas: Kök
+  attributes:
+    unit_of_measurement: '°C'
+    device_class: 'temperature'
+- names: Badrum luftfuktighet
+  domain: sensor
+  state: '58'
+  areas: Badrum
+  attributes:
+    unit_of_measurement: '%'
+    device_class: 'humidity'
+- names: Utetemperatur
+  domain: sensor
+  state: '1.2'
+  areas: Utomhus
+  attributes:
+    unit_of_measurement: '°C'
+    device_class: 'temperature'
+- names: Elpris
+  domain: sensor
+  state: '1.86'
+  areas: Teknik
+  attributes:
+    unit_of_measurement: 'SEK/kWh'
+    device_class: 'monetary'
+- names: Elmätare effekt
+  domain: sensor
+  state: '1240'
+  areas: Teknik
+  attributes:
+    unit_of_measurement: 'W'
+    device_class: 'power'
+- names: Volvo Batterinivå
+  domain: sensor
+  state: '82'
+  areas: Bilar
+  attributes:
+    unit_of_measurement: '%'
+    device_class: 'battery'
+- names: Volvo Räckvidd
+  domain: sensor
+  state: '223'
+  areas: Bilar
+  attributes:
+    unit_of_measurement: 'km'
+    device_class: 'distance'
+- names: Volvo Laddar
+  domain: binary_sensor
+  state: 'off'
+  areas: Bilar
+  attributes:
+    device_class: 'battery_charging'
+- names: Volvo Stickkontakt
+  domain: binary_sensor
+  state: 'off'
+  areas: Bilar
+  attributes:
+    device_class: 'plug'
+- names: Kia Batterinivå
+  domain: sensor
+  state: '70'
+  areas: Bilar
+  attributes:
+    unit_of_measurement: '%'
+    device_class: 'battery'
+- names: Kia Räckvidd
+  domain: sensor
+  state: '280'
+  areas: Bilar
+  attributes:
+    unit_of_measurement: 'km'
+    device_class: 'distance'
+- names: Kia Laddar
+  domain: binary_sensor
+  state: 'off'
+  areas: Bilar
+  attributes:
+    device_class: 'battery_charging'
+- names: Kia Stickkontakt
+  domain: binary_sensor
+  state: 'off'
+  areas: Bilar
+  attributes:
+    device_class: 'plug'
+- names: Kia Lås
+  domain: binary_sensor
+  state: 'off'
+  areas: Bilar
+  attributes:
+    device_class: 'lock'
+- names: Kia Fönster
+  domain: binary_sensor
+  state: 'off'
+  areas: Bilar
+  attributes:
+    device_class: 'window'
+- names: Volvo Mätarställning
+  domain: sensor
+  state: '15230'
+  areas: Bilar
+  attributes:
+    unit_of_measurement: 'km'
+    device_class: 'distance'
+- names: Diskmaskin Driftstatus
+  domain: sensor
+  state: 'ready'
+  areas: Kök
+  attributes:
+    device_class: 'enum'
+- names: Tvättmaskin Maskinstatus
+  domain: sensor
+  state: 'unavailable'
+  areas: Tvättstuga
+  attributes:
+    device_class: 'enum'
+- names: Fönster kontor
+  domain: binary_sensor
+  state: 'off'
+  areas: Kontor
+  attributes:
+    device_class: 'window'
+- names: Fönster sovrum
+  domain: binary_sensor
+  state: 'off'
+  areas: Sovrum
+  attributes:
+    device_class: 'window'
+- names: Ytterdörr
+  domain: binary_sensor
+  state: 'off'
+  areas: Hall
+  attributes:
+    device_class: 'door'
+- names: Altandörr
+  domain: binary_sensor
+  state: 'off'
+  areas: Vardagsrum
+  attributes:
+    device_class: 'door'
+- names: Rörelse hall
+  domain: binary_sensor
+  state: 'off'
+  areas: Hall
+  attributes:
+    device_class: 'motion'
+- names: Fukt diskbänk
+  domain: binary_sensor
+  state: 'off'
+  areas: Kök
+  attributes:
+    device_class: 'moisture'
+- names: Inköpslista
+  domain: todo
+  state: '1'
+- names: Solnedgång
+  domain: scene
+  state: '2026-12-22T14:02:54+00:00'
+- names: Hemma
+  domain: weather
+  state: 'cloudy'

@@ -1,0 +1,23 @@
+name: Tjelvar förstod fel
+description: En mening som blev fel
+body:
+  - type: input
+    id: mening
+    attributes: {label: "Vad sa eller skrev du?", placeholder: "släck båda sänglamporna"}
+    validations: {required: true}
+  - type: input
+    id: svar
+    attributes: {label: "Vad svarade Tjelvar?"}
+    validations: {required: true}
+  - type: input
+    id: ville
+    attributes: {label: "Vad borde ha hänt?"}
+    validations: {required: true}
+  - type: textarea
+    id: namn
+    attributes:
+      label: "Vad heter rummet och prylarna i Home Assistant?"
+      description: "Bara de som meningen gäller. Byt gärna ut personnamn: ärendet är öppet för alla."
+  - type: input
+    id: version
+    attributes: {label: "Version av Tjelvar och Home Assistant"}

@@ -1,0 +1,28 @@
+{
+  "domain": "tjelvar",
+  "name": "Tjelvar",
+  "after_dependencies": [
+    "assist_pipeline",
+    "assist_satellite",
+    "intent",
+    "todo",
+    "weather",
+    "media_player"
+  ],
+  "codeowners": [
+    "@Dangerswede"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "conversation"
+  ],
+  "documentation": "https://github.com/Dangerswede/tjelvar",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/Dangerswede/tjelvar/issues",
+  "requirements": [
+    "numpy>=1.26"
+  ],
+  "single_config_entry": true,
+  "version": "1.2.0"
+}

@@ -1,0 +1,14 @@
+{
+  "config": {
+    "step": {"user": {"title": "Tjelvar", "description": "En liten svensk modell som körs lokalt i Home Assistant. Inget behöver fyllas i."}}
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tjelvar",
+        "data": {"fallback_agent": "Reservagent för allmänna frågor", "confirm_unlock": "Fråga innan dörrar låses upp eller portar öppnas", "ask_below": "Fråga om säkerheten är under"},
+        "data_description": {"fallback_agent": "Får allt som inte rör hemmet, till exempel din Ollama-modell.", "ask_below": "Tjelvar frågar Menade du …? i stället för att gissa."}
+      }
+    }
+  }
+}

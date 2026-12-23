@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tjelvar",
+        "description": "A small Swedish model that runs locally inside Home Assistant. Nothing to fill in."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tjelvar",
+        "data": {
+          "fallback_agent": "Fallback agent for general questions",
+          "confirm_unlock": "Ask before unlocking doors or opening gates",
+          "ask_below": "Ask when confidence is below"
+        },
+        "data_description": {
+          "fallback_agent": "Gets everything that is not about the home, for example your Ollama model.",
+          "ask_below": "Tjelvar asks Did you mean …? instead of guessing."
+        }
+      }
+    }
+  }
+}

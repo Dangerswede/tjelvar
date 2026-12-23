@@ -1,0 +1,44 @@
+{
+ "test": 95.5,
+ "ha": 10.2,
+ "n": 88,
+ "sections": [
+  [
+   "Radhus",
+   96.9,
+   15.6
+  ],
+  [
+   "Sommarstuga",
+   89.3,
+   14.3
+  ],
+  [
+   "Villa med engelska namn",
+   100,
+   0
+  ],
+  [
+   "Lägenhet",
+   100,
+   33.3
+  ],
+  [
+   "Hus på landet",
+   100,
+   23.3
+  ],
+  [
+   "Hem med engelska namn",
+   100,
+   13.3
+  ]
+ ],
+ "params": 10.1,
+ "mb": 13.9,
+ "ms": 8,
+ "ext": 88.3,
+ "ext_n": 402,
+ "fa": 0.6,
+ "fa_n": 1500
+}

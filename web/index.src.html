@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Tjelvar röstmodell</title>
+<meta name="claude:search" content="Provkör en liten svensk språkmodell för Home Assistant direkt i webbläsaren. Skriv ett kommando på svenska, se rummen i ett genomskuret hus tändas och släckas, läs hur modellen tolkade meningen och lägg till egna prylar. Längre ner finns mätresultat, hur modellen är byggd och hur den installeras.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<style>
+/* Skymning över kalksten: djup havsgrön, ljus sten, eldrött som enda accent. Samma palett i båda teman. */
+:root{color-scheme:light;--sea:#0d3b42;--deep:#08282d;--stone:#e9e6de;--stone2:#d5d0c3;--ink:#102a2e;--fire:#ff5533;--lit:#ffd27a;--mist:#a9c9c8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:#f3f7f5;font:17px/1.5 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.in{max-width:1080px;margin:auto}
+h1,h2{line-height:1.08;margin:0;font-weight:700;letter-spacing:-.01em}h1{font-size:clamp(34px,6vw,50px)}h2{font-size:clamp(27px,4.4vw,38px);margin-bottom:.5em}
+p{max-width:64ch;margin:.5em 0}button,input,select{font:inherit;min-height:46px;border-radius:8px;border:0}button{cursor:pointer}:focus-visible{outline:3px solid var(--fire);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#try{padding-top:clamp(18px,3vw,36px);padding-bottom:clamp(28px,4vw,48px)}
+#try .in{display:grid;gap:18px 40px}@media(min-width:900px){#try .in{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}#try header{grid-column:1/-1}}
+#house{width:100%;height:auto;display:block}#house .room{cursor:pointer}#house .wall,#house .cone,#house .rad{transition:opacity .7s,fill .7s}#house text{font:500 15px "Familjen Grotesk",sans-serif}
+#say{display:flex;gap:8px}#say input{flex:1;padding:0 14px;background:#fff;color:var(--ink);font-size:17px}#say button{background:var(--fire);color:#1d0a05;font-weight:700;padding:0 18px}
+#ans{font-size:clamp(21px,3.2vw,27px);line-height:1.25;font-weight:500;min-height:2.5em;margin:16px 0 8px;overflow-wrap:anywhere}
+#ex{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}@media(max-width:600px){#ex{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:3px 16px 10px;scroll-snap-type:x proximity}#ex button{flex:none;max-width:230px;scroll-snap-align:center}}#ex button,#add button{background:#1a525a;color:#f3f7f5;padding:6px 14px;min-height:44px;text-align:left;line-height:1.2;font-size:16px}
+#chg{color:var(--lit);font-size:16px;min-height:1.5em}#reset{background:none;color:var(--mist);text-decoration:underline;padding:0 4px;margin-top:4px;font-size:16px}#trace{display:flex;flex-wrap:wrap;gap:5px;font-size:14px;margin:6px 0}#trace span{background:var(--deep);padding:4px 9px;border-radius:5px;border-bottom:3px solid var(--mist)}#trace span.lo{border-color:var(--fire)}
+.dim{color:var(--mist);font-size:15px}#bar{height:8px;background:var(--deep);border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:var(--fire)}
+#add{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}#add input{grid-column:1/-1;padding:0 14px;background:#fff;color:var(--ink)}#add select{background:#fff;color:var(--ink);padding:0 10px}#add button{grid-column:1/-1;text-align:center;background:var(--stone);color:var(--ink);font-weight:700}
+</style>
+<section class="band" id="try"><div class="in">
+<header><h1>Säg något till Tjelvar</h1><p>En svensk modell som sköter ett hem i Home Assistant, tränad från noll. Den kör här i din webbläsare och inget du skriver skickas någonstans.</p></header>
+<svg id="house" viewBox="0 0 600 430" role="img" aria-label="Genomskuret hus där rummen lyser när lamporna är tända. Tryck på ett rum för att stå där."></svg>
+<div>
+<form id="say"><input id="q" aria-label="Skriv till Tjelvar" placeholder="släck allt utom i köket" autocomplete="off" enterkeyhint="send" disabled><button id="go" disabled>Säg</button></form>
+<div id="ans" aria-live="polite">Hämtar modellen …</div>
+<div id="bar" role="progressbar" aria-label="Hämtar modellen"><i></i></div>
+<div id="chg"></div><div id="how" class="dim"></div><div id="trace"></div>
+<div id="ex"></div><button type="button" id="reset">Återställ huset</button>
+</div>
+</div></section>
+<section class="band" style="background:var(--deep)"><div class="in" style="display:grid;gap:12px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));align-items:start">
+<div><h2>Hitta på en egen pryl</h2><p>Modellen har aldrig sett ditt hem. Den läser listan över prylar varje gång, så en ny lampa fungerar direkt utan omträning. Pröva något knasigt.</p><p id="addmsg" class="dim">Demohemmet, vädret och elpriset är påhittade, och rummen värms mycket fortare än på riktigt.</p></div>
+<form id="add"><input id="an" aria-label="Namn på prylen" value="Drakägg" maxlength="40"><select id="at" aria-label="Typ"><option value="light">Lampa</option><option value="switch">Uttag</option><option value="fan">Fläkt</option><option value="media_player">Högtalare</option></select><select id="ar" aria-label="Rum"></select><button id="ab">Lägg till i huset</button></form>
+</div></section>
+<style>
+.stone{background:var(--stone);color:var(--ink)}.stone .dim{color:#48605f}
+.big{font-size:clamp(76px,17vw,150px);line-height:.85;font-weight:700;letter-spacing:-.04em}
+.vs{display:grid;gap:6px;margin:22px 0}.vs div{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:16px;line-height:1.2}.vs b{display:block;height:15px;background:var(--stone2);border-radius:3px;position:relative;overflow:hidden}.vs b i{position:absolute;inset:0 auto 0 0;background:var(--fire)}.vs b u{position:absolute;top:0;bottom:0;width:3px;background:var(--ink)}.vs em{font-style:normal;text-align:right;font-weight:700}
+.two{display:grid;gap:10px 48px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.nums{display:grid;gap:18px 32px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:26px}.nums strong{display:block;font-size:34px;line-height:1.1}
+</style>
+<section class="band stone" id="res"><div class="in">@@RESULT@@</div></section>
+<style>
+#steps{display:grid;gap:26px 34px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));margin-top:20px}#steps h3{margin:10px 0 2px;font-size:20px;line-height:1.2}#steps svg{width:100%;height:110px;display:block;background:#114a52;border-radius:8px}#steps p{font-size:16px;margin:.2em 0}
+</style>
+<section class="band"><div class="in"><h2>Den pekar i stället för att gissa</h2>
+<p>En vanlig språkmodell skriver ut enhetens namn och kan hitta på ett som inte finns. Tjelvar väljer bland det som faktiskt finns i hemmet, bland orden du sa och bland ett litet antal fasta symboler. En grammatik stänger alla andra vägar.</p>
+<div id="steps">
+<div><svg viewBox="0 0 230 110" aria-hidden="true"><g fill="#f3f7f5" font-size="13" font-family="Familjen Grotesk,sans-serif"><text x="14" y="30">soff lampan</text><text x="14" y="58">sofflampan</text><text x="14" y="86">sofflampa</text></g><g stroke="#ff5533" stroke-width="3" fill="none"><path d="M98 26 Q150 26 170 50M98 54H170M92 82 Q150 82 170 58"/></g><circle cx="186" cy="54" r="13" fill="#ffd27a"/></svg><h3>Orden</h3><p>Varje ord delas i bokstavsbitar och en ljudnyckel, så att böjning, särskrivning och hörfel hamnar nära varandra.</p></div>
+<div><svg viewBox="0 0 230 110" aria-hidden="true"><path d="M30 96V48L70 20l40 28v48z" fill="#e9e6de"/><g fill="#ffd27a"><rect x="42" y="56" width="22" height="16"/><rect x="76" y="56" width="22" height="16"/></g><g fill="#a9c9c8"><rect x="140" y="22" width="70" height="12"/><rect x="140" y="42" width="54" height="12"/><rect x="140" y="62" width="64" height="12"/><rect x="140" y="82" width="40" height="12"/></g></svg><h3>Hemmet</h3><p>Alla enheter och rum kodas en gång och sparas. Det görs om först när något byter namn eller rum.</p></div>
+<div><svg viewBox="0 0 230 110" aria-hidden="true"><g fill="#0d3b42" stroke="#a9c9c8" stroke-width="2"><rect x="14" y="40" width="44" height="28" rx="4"/><rect x="70" y="40" width="44" height="28" rx="4"/><rect x="126" y="40" width="44" height="28" rx="4"/></g><g fill="#f3f7f5" font-size="13" text-anchor="middle" font-family="Familjen Grotesk,sans-serif"><text x="36" y="58">off</text><text x="92" y="58">kök</text><text x="148" y="58">slut</text></g><path d="M92 40C92 14 200 10 206 40" stroke="#ff5533" stroke-width="3" fill="none"/><path d="M194 60l12-14 12 14v24h-24z" fill="#ffd27a"/></svg><h3>Svaret</h3><p>Modellen skriver ett kort program: vad som ska göras, var och med vilka värden. Flera kommandon i samma mening går bra.</p></div>
+<div><svg viewBox="0 0 230 110" aria-hidden="true"><path d="M20 24h140a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H60L40 92V74H20a10 10 0 0 1-10-10V34a10 10 0 0 1 10-10z" fill="#e9e6de"/><text x="26" y="54" font-size="14" fill="#102a2e" font-family="Familjen Grotesk,sans-serif">Menade du köket?</text></svg><h3>Tvivlet</h3><p>Är modellen osäker frågar den i stället för att chansa, och saknas en uppgift säger den det. Dörrar låses aldrig upp utan ett ja.</p></div>
+</div></div></section>
+<section class="band stone"><div class="in two">
+<div><h2>Installera i Home Assistant</h2><ol style="padding-left:1.2em;max-width:60ch"><li>Packa upp zip-filen i mappen <code>config</code>. Då hamnar allt i <code>custom_components/tjelvar</code>.</li><li>Starta om Home Assistant.</li><li>Inställningar, Enheter och tjänster, Lägg till integration, Tjelvar.</li><li>Inställningar, Röstassistenter: välj Tjelvar som samtalsagent.</li><li>Under Tjelvars inställningar: välj en reservagent, till exempel en språkmodell, för allmänna frågor.</li></ol></div>
+<div><h2>Det den inte kan</h2><p>Tjelvar är ingen samtalspartner. Den förstår hemmet på svenska och svarar på svenska, men frågor om världen skickas vidare till en större modell.</p><p>Meningarna den tränat på är konstgjorda, och måtten ovan bygger på skriven text. Hur bra kedjan med mikrofon och taligenkänning blir märks först hemma. Den är inte heller jämförd med en stor språkmodell.</p><p>Allt är inte från noll: ordens grundbetydelse kommer från öppna svenska ordvektorer (CC0). Resten av modellen började som slump.</p></div>
+</div></section>
+<script src="tjelvar.js"></script><script src="home.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),X=[["Sovrum",60,120],["Kontor",220,120],["Badrum",380,120],["Kök",60,250],["Vardagsrum",220,250],["Hall",380,250]],W=160,Hh=122;let here="Kök",hem=null,model=null;
+const lum=es=>{const all=es.filter(e=>e.domain==="light"),on=all.filter(e=>e.on);if(!on.length)return["#ffd27a",0];const p=on.reduce((a,e)=>a+e.pct,0)/100/Math.max(all.length,1);return[on.find(e=>e.col)?.col||"#ffc061",.1+.88*p]},old={},RP={Sovrum:[108,88],Kontor:[10,88],Badrum:[6,62],Kök:[4,90],Vardagsrum:[22,54],Hall:[52,86]},deg=v=>String(Math.round(v*10)/10).replace(".",",")+"°",tl=r=>{const t=hem.temp(r),h=hem.heat(r);return t&&h?deg(t.v)+(Math.abs(h.set-t.v)>.04?(h.set>t.v?" ↑ ":" ↓ ")+deg(h.set):""):""},hot=r=>{const t=hem.temp(r),h=hem.heat(r);return t&&h?Math.max(0,Math.min(1,(h.set-t.v)/1.2)):0};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+function draw(){
+const E=hem?hem.ents:[],at=r=>E.filter(e=>e.area===r),find=(d,n)=>E.find(e=>e.domain===d&&(!n||e.name===n));let s=`<rect width="600" height="430" fill="#0d3b42"/><circle cx="520" cy="54" r="20" fill="#e9e6de"/><path d="M0 372Q90 352 190 372T400 366T600 374V430H0z" fill="#08282d"/><path d="M24 372l8-60q4-16 12-4l4 22 10 6-4 36zM560 372l-6-44q6-20 14-6l4 14 12 8 2 28z" fill="#a9b7ae"/><path d="M40 122L300 34 560 122z" fill="#c9c4b6"/><path d="M300 34L560 122H300z" fill="#aaa595"/><rect x="430" y="44" width="30" height="50" fill="#aaa595"/><rect x="52" y="112" width="496" height="268" fill="#d5d0c3"/>`;
+for(const[r,x,y]of X){const es=at(r),[c,o]=lum(es),ink=o>.45?"#102a2e":"#f3f7f5",l=es.filter(e=>e.domain==="light");
+s+=`<g class="room" data-r="${r}" tabindex="0" role="button" aria-label="Stå i ${r}"><rect x="${x}" y="${y}" width="${W}" height="${Hh}" fill="#15474f"/><rect class="wall" data-o="${o}" x="${x}" y="${y}" width="${W}" height="${Hh}" fill="${c}" style="opacity:${old[r]??o}"/>`;
+l.forEach((e,i)=>{const lx=x+20+i*Math.min(26,(W-100)/Math.max(l.length-1,1)),ck=e.name;s+=`<path class="cone" data-o="${e.on?e.pct/100*.55:0}" data-k="${esc(ck)}" d="M${lx-8} ${y+26}h16l22 ${Hh-26}h-60z" fill="${e.col||"#fff1c9"}" style="opacity:${old[ck]??0}"/><path d="M${lx} ${y}v14" stroke="${ink}" stroke-width="2"/><path d="M${lx-9} ${y+26}l5-12h8l5 12z" fill="${e.on?e.col||"#fff1c9":"#0b2f35"}" stroke="${ink}" stroke-width="1.5"/>`});
+const fy=y+Hh;if(r==="Sovrum"){const p=find("cover");s+=`<rect x="${x+104}" y="${y+40}" width="40" height="38" fill="#0d3b42" stroke="${ink}" stroke-width="2"/>${p&&!p.open?`<g stroke="#e9e6de" stroke-width="5">${[0,1,2,3,4].map(i=>`<path d="M${x+106} ${y+44+i*7.5}h36"/>`).join("")}</g>`:""}<path d="M${x+14} ${fy}V${y+82}h8v14h62q8 0 8 10v16z" fill="#7a9e9c"/><rect x="${x+24}" y="${y+88}" width="22" height="10" rx="4" fill="#f3f7f5"/>`}
+if(r==="Kontor")s+=`<path d="M${x+50} ${fy}V${y+88}h84v34h-6V${y+94}H${x+56}v28z" fill="#6b5a45"/><rect x="${x+76}" y="${y+62}" width="38" height="24" fill="#08282d"/><path d="M${x+94} ${y+86}h4v3h-4z" fill="#08282d"/>`;
+if(r==="Badrum")s+=`<path d="M${x+40} ${y+92}h92q0 26-14 26H54q-14 0-14-26z" transform="translate(${x-x},0)" fill="#f3f7f5" /><path d="M${x+132} ${y+92}V${y+62}h-14" stroke="#7a9e9c" stroke-width="4" fill="none"/>`.replace(/H54/,`H${x+54}`);
+if(r==="Kök"){const p=find("media_player","Sonos");s+=`<path d="M${x+40} ${fy}V${y+86}h92v36z" fill="#7a3b2b"/><path d="M${x+34} ${y+82}h104v6H${x+34}z" fill="#f3f7f5"/><rect x="${x+112}" y="${y+62}" width="14" height="20" rx="3" fill="#08282d"/>${p&&p.on?`<text x="${x+130}" y="${y+66}" fill="${ink}" style="font-size:20px">♪</text>`:""}`}
+if(r==="Vardagsrum"){const t=find("media_player","TV");s+=`<path d="M${x+14} ${fy}V${y+90}q0-8 8-8t8 8v8h50v-8q0-8 8-8t8 8v32z" fill="#2c6d6a"/><rect x="${x+106}" y="${y+52}" width="46" height="30" fill="${t&&t.on?"#7fd4ff":"#08282d"}"/><path d="M${x+104} ${y+100}h50v22h-50z" fill="#6b5a45"/>`}
+if(r==="Hall"){const k=find("lock"),v=find("vacuum"),vx=v&&v.run===null?x+26:0;s+=`<rect x="${x+100}" y="${y+42}" width="42" height="80" fill="#a8402a"/><circle cx="${x+108}" cy="${y+84}" r="5" fill="${k&&k.locked?"#ffd27a":"#0b2f35"}"/><text x="${x+121}" y="${y+66}" text-anchor="middle" fill="#fff" style="font-size:11px">${k&&k.locked?"låst":"olåst"}</text>`}
+const v=find("vacuum");if(v&&(v.run===null?r==="Hall":(v.run||"Vardagsrum")===r))s+=`<ellipse cx="${x+(r==="Hall"?30:128)}" cy="${fy-6}" rx="16" ry="6" fill="#08282d"/><circle cx="${x+(r==="Hall"?30:128)}" cy="${fy-9}" r="2.5" fill="${v.run===null?"#a9c9c8":"#ff5533"}"/>`;
+if(hem&&hem.heat(r)){const[rx,ry]=RP[r],hq=hot(r);s+=`<g data-rad="${r}">${[0,1,2,3].map(i=>`<rect x="${x+rx+i*9}" y="${y+ry}" width="7" height="24" rx="3" fill="#8fa8a6" stroke="#0b2f35" stroke-width="1"/><rect class="rad" x="${x+rx+i*9}" y="${y+ry}" width="7" height="24" rx="3" fill="#ff5533" style="opacity:${hq}"/>`).join("")}</g>`}
+s+=`<text x="${x+W-8}" y="${y+19}" text-anchor="end" fill="${ink}">${r}</text><text data-t="${r}" x="${x+W-8}" y="${y+37}" text-anchor="end" fill="${ink}">${hem?tl(r):""}</text>${here===r?`<rect x="${x+2.5}" y="${y+2.5}" width="${W-5}" height="${Hh-5}" fill="none" stroke="#ff5533" stroke-width="5"/>`:""}</g>`}
+const u=find("light","Utelampa");s+=`<path d="M572 300v72" stroke="#a9b7ae" stroke-width="4"/><circle cx="572" cy="296" r="9" fill="${u&&u.on?u.col||"#ffd27a":"#15474f"}" stroke="#a9b7ae" stroke-width="2"/>${u&&u.on?`<circle cx="572" cy="296" r="24" fill="${u.col||"#ffd27a"}" opacity=".22"/>`:""}<text x="300" y="412" text-anchor="middle" fill="#a9c9c8">Du står ${HEM.place(here)}. Tryck på ett rum för att flytta dig.</text>`;
+const act=document.activeElement?.dataset?.r;$("house").innerHTML=s;if(act)$("house").querySelector(`[data-r="${act}"]`)?.focus();
+requestAnimationFrame(()=>requestAnimationFrame(()=>$("house").querySelectorAll("[data-o]").forEach(e=>{e.style.opacity=e.dataset.o;old[e.dataset.k||e.parentNode.dataset.r]=+e.dataset.o})))}
+setInterval(()=>{if(hem&&hem.tick())for(const r of Object.keys(RP)){const t=$("house").querySelector(`[data-t="${r}"]`);if(t)t.textContent=tl(r);$("house").querySelectorAll(`[data-rad="${r}"] .rad`).forEach(e=>e.style.opacity=hot(r))}},700);
+const EX=["det är mörkt i köket","det är för ljust i vardagsrummet","höj värmen i sovrummet två grader","jag fryser","släck allt utom i köket","tänd golvlampan och dimra den till tjugo procent","och i sovrummet också","hur mycket batteri har volvon","gör ljuset i badrummet lila","lägg till havregryn och kaffe på listan","tänn sänglampan å dra ner persiennen","släck i hallen om tio minuter","vem vann vm nittonhundranittiofyra"];
+$("ex").innerHTML=EX.map(x=>`<button type="button">${x}</button>`).join("");
+$("ar").innerHTML=Object.keys(HEM.ROOMS).map(r=>`<option>${r}</option>`).join("");
+const NM={"<sep>":"och sedan",on:"sätt på",off:"stäng av",home:"hela huset",x:"utom","d:light":"lampor","<v>":"värde",dim:"dimra till",same:"samma sak",repeat:"gör likadant",q:"läs av",color:"byt färg",temp:"ljuston",list_add:"lägg på listan","<i>":"vara",close:"stäng",open:"öppna",timer_start:"timer","<m>":"minuter","<h>":"timmar","<s>":"sekunder","<cmd>":"kommando",unknown:"rör inte hemmet",measure:"mät","dc:temperature":"temperatur","st:on":"som är på","st:off":"som är av",which:"vilka",all:"alla",count:"hur många",lock:"lås",unlock:"lås upp","<miss>":"saknas","<q>":"sök","c:purple":"lila","c:blue":"blå","c:red":"röd","c:green":"grön",climate_set:"värme till",climate_up:"höj värmen",climate_down:"sänk värmen",dim_up:"starkare",dim_down:"svagare",vac_area:"dammsug",vac_start:"starta dammsugaren",play_media:"spela",pause:"pausa",up:"mer",down:"mindre"};
+function ask(t){if(!hem||!t.trim())return;const t0=performance.now(),r=model.parse(t,here),ms=performance.now()-t0,was=hem.snap(),out=hem.run(r.frames,here,t),df=hem.diff(was);$("ans").textContent=(r.pmin<.55&&df.length?"Osäker, hemma hade jag frågat först. ":"")+out;$("chg").textContent=df.length?"Ändrat: "+df.slice(0,6).join(", ")+(df.length>6?` och ${df.length-6} till`:""):"Inget ändrades i huset.";
+$("how").textContent=`Tolkat på ${Math.round(ms)} ms. Strecket under varje steg blir rött när modellen tvekar.`;$("trace").innerHTML=r.trace.filter(x=>x.label!=="<eos>").map(x=>`<span class="${x.p<.6?"lo":""}" title="${Math.round(x.p*100)} %">${esc(NM[x.label]||x.label.replace(/^<(.+)>$/,"$1").replace(/^#/,""))}</span>`).join("");draw()}
+$("say").onsubmit=e=>{e.preventDefault();ask($("q").value);$("q").select()};
+$("ex").onclick=e=>{if(e.target.tagName==="BUTTON"){$("q").value=e.target.textContent;ask(e.target.textContent)}};
+$("reset").onclick=()=>{if(!model)return;hem=new HEM.Home(model);draw();$("ans").textContent="Huset är som från början.";$("chg").textContent="";$("how").textContent="";$("trace").innerHTML=""};
+const move=e=>{const g=e.target.closest(".room");if(g&&(!e.key||e.key==="Enter"||e.key===" ")){here=g.dataset.r;draw()}};$("house").onclick=move;$("house").onkeydown=move;
+$("add").onsubmit=e=>{e.preventDefault();const n=$("an").value.trim();if(!n||!hem)return;const d=$("at").value,a=$("ar").value;hem.ents.push({name:n,domain:d,area:a,on:false,pct:80,col:null,vol:30});hem.build();draw();const t=(d==="light"?"tänd ":"sätt på ")+n.toLowerCase();$("q").value=t;$("addmsg").textContent=`${n} finns nu ${HEM.place(a)}. Tryck Säg för att prova: ${t}.`;$("q").focus()};
+draw();
+(async()=>{try{const r=await fetch("modell.bin"),tot=@@BYTES@@,rd=r.body.getReader(),parts=[];if(!r.ok)throw 0;let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;$("bar").firstChild.style.width=Math.min(100,n/tot*100)+"%";$("ans").textContent=`Hämtar modellen, ${(n/1e6).toFixed(0)} av ${(tot/1e6).toFixed(0)} MB`}
+const b=new Uint8Array(n);let o=0;for(const p of parts){b.set(p,o);o+=p.length}model=new T.Model(b.buffer);hem=new HEM.Home(model);$("bar").remove();$("q").disabled=$("go").disabled=false;draw();$("q").value="hur varmt är det i sovrummet";ask($("q").value)}catch(e){$("ans").textContent="Modellen gick inte att hämta. Ladda om sidan för att försöka igen."}})();
+}
+</script>
+</body>
+</html>
