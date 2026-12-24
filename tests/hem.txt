@@ -391,3 +391,15 @@
 - names: Hemma
   domain: weather
   state: 'cloudy'
+- names: Hall Dörrklockan ringer
+  domain: binary_sensor
+  state: 'off'
+  areas: Hall
+  attributes:
+    device_class: 'occupancy'
+- names: Rörelse kontor
+  domain: binary_sensor
+  state: 'unavailable'
+  areas: Kontor
+  attributes:
+    device_class: 'motion'

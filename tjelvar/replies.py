@@ -5,7 +5,7 @@ import random
 import re
 from datetime import datetime
 
-from .home import Entity, Home, Op
+from .home import Entity, Home, Op, is_bell
 from .morph import _BARE, area_definite, definite, in_area as _in_area
 
 _LAMP = ("lampa", "belysning", "list", "slinga", "krona", "spotlight", "pendel", "plafond", "stjärna", "lykta", "spot", "armatur", "fläkt",
@@ -190,6 +190,8 @@ def reading(e: Entity, now: datetime | None = None) -> str:
     n, s = title(e), (e.state or "").strip()
     if s in ("unavailable", "unknown", "", "None"):
         return f"jag får inget svar från {n} just nu" if s != "unknown" else f"{n} har inget värde just nu"
+    if is_bell(e):
+        return "det ringer på dörren" if s == "on" else "nej, det ringer inte på dörren"
     if e.domain == "light":
         b = e.attrs.get("brightness_pct")
         return f"{n} är {'tänd' if s == 'on' else 'släckt'}" + (f" på {num(b, 0)} procent" if s == "on" and b else "")
@@ -263,6 +265,8 @@ def answer(home: Home, op: Op, now: datetime | None = None) -> str:
             except (TypeError, ValueError):
                 pass
         word = {"temperature": "temperaturen", "humidity": "luftfuktigheten", "co2": "luftkvaliteten", "illuminance": "ljuset", "power": "elförbrukningen"}.get(dc, "det")
+        if not vals and es:
+            return cap(f"{word}{pl} går inte att läsa av just nu")
         if not vals:
             return cap(f"jag har ingen sensor för {word}{pl}")
         if len(op.places) != 1 and len(live) > 1:                      # hela huset: medelvärde av rumsgivare
@@ -285,6 +289,8 @@ def answer(home: Home, op: Op, now: datetime | None = None) -> str:
         {"open": ("öppen", "öppna"), "closed": ("stängd", "stängda"), "locked": ("låst", "låsta"), "unlocked": ("olåst", "olåsta"), "home": ("hemma", "hemma"), "away": ("borta", "borta")}.get(st, (st, st))
     if kind == "window" and st in ("open", "closed"):
         adj = {"open": ("öppet", "öppna"), "closed": ("stängt", "stängda")}[st]
+    if not live and es:
+        return cap(f"jag får inget svar från {names(title(e) for e in es[:3])} just nu")
     if not live:
         return f"Jag hittar inga {plr}{pl}"
     if kind == "motion":

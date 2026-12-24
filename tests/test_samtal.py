@@ -83,3 +83,25 @@ async def test_det_ar_morkt_utan_rum(hemma):
     await say("dimra kontoret till 30 procent")
     print(s := await say("det är mörkt"))
     assert not say.more and round(k.brightness / 2.55) == 55
+
+
+async def test_rorelse_och_dorrklocka(hemma):
+    """En dörrklocka är märkt som närvaro i Home Assistant. Den är ingen rörelse."""
+    hass, by, say = hemma
+    r, k = by[("Rörelse hall", "binary_sensor")][0], by[("Hall Dörrklockan ringer", "binary_sensor")][0]
+
+    def satt(e, on):
+        hass.states.async_set(e.entity_id, "on" if on else "off", hass.states.get(e.entity_id).attributes)
+
+    for fraga in ("är det någon som rör sig i hallen", "är det rörelse i hallen", "rör sig någon i hallen"):
+        satt(r, False), satt(k, True)
+        assert await say(fraga) == "Nej, jag ser ingen rörelse i hallen.", fraga
+        satt(r, True), satt(k, False)
+        assert await say(fraga) == "Ja, det rör sig i hallen.", fraga
+    assert await say("ringer det på dörren") == "Nej, det ringer inte på dörren."
+    satt(k, True)
+    assert await say("ringer det på dörren") == "Det ringer på dörren."
+    print(s := await say("är det rörelse på kontoret"))
+    assert s.startswith("Jag får inget svar från")         # sensorn finns men är borta
+    print(s := await say("är det rörelse någonstans"))
+    assert s == "Ja, det rör sig i hallen."

@@ -110,6 +110,14 @@ class Op:
         return (self.act, tuple(sorted(self.ids)), tuple(sorted(a.items())), self.problem)
 
 
+_BELL = re.compile(r"dörrklock|ringklock|ringer|doorbell|door bell", re.I)
+
+
+def is_bell(e: Entity) -> bool:
+    """Dörrklockor märks ofta som "närvaro" i Home Assistant, men de säger inget om rörelse."""
+    return e.domain == "binary_sensor" and bool(_BELL.search(e.name))
+
+
 def _match(home: Home, areas, domain, dc, act) -> list[Entity]:
     out = []
     for e in home.entities:
@@ -121,6 +129,7 @@ def _match(home: Home, areas, domain, dc, act) -> list[Entity]:
                 ok = (d == "sensor" and e.dclass == dc) or (dc == "temperature" and d == "climate")
             elif dc in _BS_DC:
                 ok = (d == "binary_sensor" and e.dclass in _BS_DC[dc]) or (d == "cover" and e.dclass in _COVER_DC.get(dc, ()))
+                ok = ok and not is_bell(e)
                 if ok and e.dclass == "opening" and dc in ("window", "door"):       # "opening" säger inte vad: läs namnet
                     n = e.name.lower()
                     ok = "lucka" not in n and "huv" not in n and (dc == "window") == ("fönst" in n)

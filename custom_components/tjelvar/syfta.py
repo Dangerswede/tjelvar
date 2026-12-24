@@ -56,6 +56,15 @@ def ellipsis(text: str, before: str, subj: str | None, devices) -> str | None:
     return out if out != before else None
 
 
+def rings(text: str) -> bool:
+    """'ringer det på dörren', men inte 'ring mamma'."""
+    return bool(re.search(r"\bringer\b.*(?:\bpå[?.! ]*$|\bdörr)|\b(?:dörr|ring)klock\w*\b.*\bringer\b|\bringer\b.*\bringklock", text, re.I))
+
+
+def motion(text: str) -> bool:
+    return bool(re.search(r"\brörelser?\b", text, re.I))
+
+
 def here(text: str) -> str:
     """'det är så mörkt' -> 'det är så mörkt här'."""
     return re.sub(r"^((?:oj |usch |men )?det är (?:\w+ )?(?:mörkt|ljust|kallt|varmt))[.!]*$", r"\1 här", text.strip(), flags=re.I)

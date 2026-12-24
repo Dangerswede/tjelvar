@@ -20,7 +20,7 @@ from homeassistant.util import dt as dt_util
 from . import TjelvarEntry, musik, syfta
 from .const import CONF_CONFIRM, CONF_FALLBACK, CONF_SHY, DEFAULT_SHY, DOMAIN, MEMORY_SECONDS
 from .core import replies
-from .core.home import Entity, Home, Op, resolve
+from .core.home import Entity, Home, Op, is_bell, resolve
 from .core.runtime import Result, Tjelvar
 from .core.schema import Frame
 
@@ -207,6 +207,11 @@ class TjelvarAgent(conversation.ConversationEntity):
         if (one := r.frames[0] if len(r.frames) == 1 else None) and one.intent in ("timer_cancel", "unknown") and (it := syfta.removal(text)):
             if (it := await self._off_list(home, it, mem)):
                 r = Result(text, [Frame("list_remove", slots={"i": x}) for x in it], 1.0, 1.0)
+        if one and syfta.rings(text) and (bell := next((i for i, c in enumerate(home.cands) if c.kind == "entity" and is_bell(home.by_id[c.refs[0]])), None)) is not None:
+            r = Result(text, [Frame("q", [bell])], 1.0, 1.0)
+        elif one and one.intent in ("which", "count", "all") and one.slots.get("d") == "person" and syfta.motion(text):
+            one.slots.pop("d")                                                   # "är det rörelse någonstans" frågar inte vem som är hemma
+            one.slots.update(dc="motion", st="on")
         kind = {f.intent for f in r.frames}
         if not kind <= CHAT | {"repeat"}:
             mem.subject = syfta.subject(text, dev)
