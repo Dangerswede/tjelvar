@@ -22,6 +22,6 @@ async def test_lagg_till_andra_ta_bort(hass):
     print(x.response.speech["plain"]["speech"])
     o = await hass.config_entries.options.async_init(e.entry_id)
     o = await hass.config_entries.options.async_configure(o["flow_id"], {"confirm_unlock": False, "ask_below": 40})
-    assert o["type"] is FlowResultType.CREATE_ENTRY and e.options["ask_below"] == 40
+    assert o["type"] is FlowResultType.CREATE_ENTRY and e.options["ask_below"] == 40 and e.options["short_in_room"] is True      # på om man inte rör det
     await hass.async_block_till_done()
     assert await hass.config_entries.async_remove(e.entry_id)

@@ -6,8 +6,8 @@
     "step": {
       "init": {
         "title": "Tjelvar",
-        "data": {"fallback_agent": "Reservagent för allmänna frågor", "confirm_unlock": "Fråga innan dörrar låses upp eller portar öppnas", "ask_below": "Fråga om säkerheten är under"},
-        "data_description": {"fallback_agent": "Får allt som inte rör hemmet, till exempel din Ollama-modell.", "ask_below": "Tjelvar frågar Menade du …? i stället för att gissa."}
+        "data": {"fallback_agent": "Reservagent för allmänna frågor", "confirm_unlock": "Fråga innan dörrar låses upp eller portar öppnas", "short_in_room": "Säg bara Klart när allt finns i samma rum", "ask_below": "Fråga om säkerheten är under"},
+        "data_description": {"fallback_agent": "Får allt som inte rör hemmet, till exempel din Ollama-modell.", "short_in_room": "Gäller när du pratar med en högtalare och det du styr finns i samma rum. Frågor, värme, lås och dammsugare får alltid hela svaret.", "ask_below": "Tjelvar frågar Menade du …? i stället för att gissa."}
       }
     }
   }

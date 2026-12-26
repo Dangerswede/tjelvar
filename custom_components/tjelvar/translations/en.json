@@ -14,10 +14,12 @@
         "data": {
           "fallback_agent": "Fallback agent for general questions",
           "confirm_unlock": "Ask before unlocking doors or opening gates",
+          "short_in_room": "Just say Klart when everything is in the same room",
           "ask_below": "Ask when confidence is below"
         },
         "data_description": {
           "fallback_agent": "Gets everything that is not about the home, for example your Ollama model.",
+          "short_in_room": "Applies when you talk to a speaker and what you control is in that room. Questions, heating, locks and vacuums always get the full reply.",
           "ask_below": "Tjelvar asks Did you mean …? instead of guessing."
         }
       }

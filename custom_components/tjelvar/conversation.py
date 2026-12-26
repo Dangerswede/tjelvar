@@ -18,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import TjelvarEntry, musik, syfta
-from .const import CONF_CONFIRM, CONF_FALLBACK, CONF_SHY, DEFAULT_SHY, DOMAIN, MEMORY_SECONDS
+from .const import CONF_CONFIRM, CONF_FALLBACK, CONF_SHORT, CONF_SHY, DEFAULT_SHY, DOMAIN, MEMORY_SECONDS
 from .core import replies
 from .core.home import Entity, Home, Op, is_bell, resolve
 from .core.runtime import Result, Tjelvar
@@ -30,6 +30,10 @@ WHOLE_HOUSE = {"huset", "hela huset", "hela hemmet", "alla", "alla rum", "övera
 KELVIN = {"warm": 2700, "neutral": 4000, "cool": 5500}
 QUERIES = {"q", "which", "all", "count", "measure"}
 CHAT = {"greet", "thanks", "who", "help", "how", "joke", "night", "morning", "nevermind", "yes", "no", "unknown"}
+# det här syns eller hörs i rummet, så "Klart" räcker som svar. Värme, lås och dammsugare får hela svaret: där märks inte ett hörfel direkt
+SEEN = {"on", "off", "toggle", "dim", "dim_up", "dim_down", "color", "temp", "open", "close", "stop", "setpos", "fan_speed",
+        "play", "pause", "next", "prev", "vol_set", "vol_up", "vol_down", "mute", "unmute"}
+SEEN_DOMAINS = {"light", "switch", "input_boolean", "fan", "cover", "media_player"}
 ATTRS = ("current_temperature", "temperature", "media_title", "media_artist", "volume_level")
 
 
@@ -94,7 +98,7 @@ class TjelvarAgent(conversation.ConversationEntity):
             reg, area, alias = ereg.async_get(st.entity_id), None, ()
             if reg:
                 dev = dreg.async_get(reg.device_id) if reg.device_id else None
-                aid = reg.area_id or (dev.area_id if dev else None)
+                aid = reg.area_id or _area_of(hass, dev)
                 area = areg.async_get_area(aid) if aid else None
                 alias = tuple(sorted(a for a in reg.aliases if isinstance(a, str) and a.strip()))
             at = {k: st.attributes[k] for k in ATTRS if st.attributes.get(k) is not None}
@@ -116,9 +120,18 @@ class TjelvarAgent(conversation.ConversationEntity):
         return self.model.parse(text, here)
 
     def _here(self, user_input: conversation.ConversationInput) -> str | None:
+        """Rummet där man pratar. Högtalarens eget rum går före enhetens, som i Home Assistant."""
+        sat = er.async_get(self.hass).async_get(user_input.satellite_id) if user_input.satellite_id else None
         dev = dr.async_get(self.hass).async_get(user_input.device_id) if user_input.device_id else None
-        area = ar.async_get(self.hass).async_get_area(dev.area_id) if dev and dev.area_id else None
+        aid = sat.area_id if sat and sat.area_id else _area_of(self.hass, dev)
+        area = ar.async_get(self.hass).async_get_area(aid) if aid else None
         return area.name if area else None
+
+    def _short(self, user_input: conversation.ConversationInput, home: Home, here: str | None, ops: list[Op]) -> bool:
+        """Sant om man pratar med en högtalare och allt som styrdes finns i samma rum."""
+        if not (here and user_input.satellite_id and self.entry.options.get(CONF_SHORT, True)):
+            return False
+        return all(o.act in SEEN and o.ids and not _risky(home, o) and all(home.by_id[i].domain in SEEN_DOMAINS and home.by_id[i].area == here for i in o.ids) for o in ops)
 
     # ------------------------------------------------------------------ samtalet
     async def _async_handle_message(self, user_input: conversation.ConversationInput, chat_log: conversation.ChatLog) -> conversation.ConversationResult:
@@ -260,6 +273,8 @@ class TjelvarAgent(conversation.ConversationEntity):
             if op.ids or op.places:
                 mem.last = op
         mem.turn = ops
+        if not failed and not more and self._short(user_input, home, here, ops):
+            said = []                                  # blir "Klart."
         return self._say(user_input, chat_log, replies.merge(said), error=failed and not ok, more=more, ids=ok, query=all(o.act in QUERIES for o in ops))
 
     def _say(self, user_input, chat_log, text: str, *, error=False, more=False, ids=(), query=False) -> conversation.ConversationResult:
@@ -614,6 +629,14 @@ def _alike(a: str, b: str) -> bool:
     """Samma ord i olika böjning: 'potatis', 'potatisen', 'pasta', 'pastan'."""
     n = min(len(a), len(b))
     return a[:n] == b[:n] and abs(len(a) - len(b)) <= 3 or n > 4 and a[:n - 1] == b[:n - 1] and abs(len(a) - len(b)) <= 3
+
+
+def _area_of(hass: HomeAssistant, dev) -> str | None:
+    """Enhetens rum. I nyare Home Assistant ärver en underenhet huvudenhetens rum."""
+    if dev is None:
+        return None
+    inherit = getattr(dr, "async_get_effective_area_id", None)
+    return inherit(hass, dev) if inherit else dev.area_id
 
 
 def _risky(home: Home, op: Op) -> bool:

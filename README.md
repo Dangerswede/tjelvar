@@ -38,6 +38,8 @@ Kräver Home Assistant 2026.3.2 eller senare.
 3. Exponera de prylar du vill styra för Assist. Tjelvar ser bara dem.
 4. Valfritt: välj en reservagent i Tjelvars inställningar, till exempel en språkmodell. Den får frågor som inte handlar om hemmet.
 
+Pratar du med en högtalare och allt du styr finns i samma rum svarar Tjelvar bara "Klart". Frågor, värme, lås och dammsugare får alltid hela svaret. Vill du ha hela svaret jämt stänger du av det i Tjelvars inställningar.
+
 ## Hur bra är den?
 
 | Mått | Tjelvar | Home Assistants inbyggda svenska tolk |
