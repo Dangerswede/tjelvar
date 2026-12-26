@@ -19,6 +19,23 @@ Styr Home Assistant på vanlig svenska. En liten modell läser vad som finns i d
 - "lägg till mjölk och ägg på inköpslistan", "ta bort mjölk"
 - "sätt en timer på tio minuter", "spela jazz i köket"
 
+**Senare**
+
+- "släck i köket klockan elva", "tänd i hallen varje vardag klockan sju"
+- "tänd fasadbelysningen en halvtimme före solnedgången varje dag"
+- "släck allt när alla har gått", "tänd i hallen varje gång ytterdörren öppnas"
+- "tänd i hallen när någon kommer hem om det är mörkt"
+- "höj värmen om det är kallare än 18 grader i sovrummet"
+- "väck mig klockan sju", "påminn mig klockan sex om att ställa ut soporna"
+- "vad har du planerat?", "väck mig inte på måndag", "ta bort alla planer"
+
+Svaret läser alltid upp tiden. Blev den fel säger du "nej" eller "nej, klockan åtta".
+
+**Kalendern**
+
+- "vad har jag i kalendern imorgon?", "när är tandläkaren?", "är jag ledig på fredag?"
+- "boka frisör på onsdag klockan tio"
+
 Rummen och prylarna får gärna ha engelska namn. Säger du "tänd i köket" hittar den Kitchen.
 
 ## Installera
@@ -46,7 +63,7 @@ Marketplace visas bara för administratörer.
 
 1. Inställningar → Enheter och tjänster → Lägg till integration → **Tjelvar**.
 2. Inställningar → Röstassistenter → välj Tjelvar som samtalsagent och svenska som språk.
-3. Exponera de prylar du vill styra för Assist. Tjelvar ser bara dem.
+3. Exponera de prylar du vill styra för Assist. Tjelvar ser bara dem. Kalendrar och personer är inte exponerade från början. De behövs för kalendern och för "när någon kommer hem".
 4. Valfritt: välj en reservagent i Tjelvars inställningar, till exempel en språkmodell. Den får frågor som inte handlar om hemmet.
 
 Pratar du med en högtalare och allt du styr finns i samma rum svarar Tjelvar bara "Klart". Frågor, värme, lås och dammsugare får alltid hela svaret. Vill du ha hela svaret jämt stänger du av det i Tjelvars inställningar.
@@ -60,7 +77,7 @@ Pratar du med en högtalare och allt du styr finns i samma rum svarar Tjelvar ba
 | Svenska | **90,0 %** | 80,9 % | 41,1 % |
 | Engelska | **85,2 %** | 72,7 % | 6,7 % |
 
-Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget annat. Frågan före lås och portar var avstängd. Testet låstes innan version 1.3 skrevs, och siffrorna är från första körningen. Efteråt lades en spärr till mot att styra fel sorts sak. Med den blir det 90,0 och 87,1 %.
+Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget annat. Frågan före lås och portar var avstängd. Testet låstes innan version 1.3 skrevs, och siffrorna är från första körningen. Efteråt lades en spärr till mot att styra fel sorts sak. Med den blir det 90,0 och 87,1 %, och version 1.4 ger samma resultat.
 
 **Ta siffrorna med en nypa salt.** Hemmen är andras, men meningarna är översatta till svenska av samma AI som byggde modellen. De är skriven text, inte tal. I ditt hem kan det bli både bättre och sämre.
 
@@ -71,7 +88,7 @@ Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget anna
 |---|---|---|
 | home-assistant-datasets, assist (95 st, svenska namn) | 84,2 % | 24,2 % |
 | home-assistant-datasets, assist-mini (50 st, svenska namn) | 88,0 % | 28,0 % |
-| home-assistant-datasets, frågor (38 st, varav 13 om kalendrar, som inte stöds) | 57,9 % | 2,6 % |
+| home-assistant-datasets, frågor (38 st, varav 13 om kalendrar) | 71,1 % (1.4) | 2,6 % |
 | 88 egna meningar i tre påhittade hem | 97,7 % | 10,2 % |
 | Home Assistants egna svenska testmeningar, halvan som inte använts i utvecklingen (402 st) | 90,5 % | 95,3 %* |
 | Vanliga svenska meningar som av misstag hade ändrat något hemma (1 500 st) | 0,5 % | – |
@@ -79,6 +96,8 @@ Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget anna
 De tre första raderna har använts för att hitta fel, så de siffrorna är för snälla. Där frågar Tjelvar också innan den öppnar lås och portar, och det räknas som fel. Utan de frågorna blir de två första 87,4 och 96,0 %. De egna meningarna gav 95,5 % första gången de kördes, med version 1.2.
 
 *De meningarna är skrivna för just den inbyggda tolken.
+
+Klockslag, villkor och kalender är mätta med 262 egna meningar, i fyra omgångar. Första gången de kördes blev 232 rätt (88,5 %). Sedan rättades felen, och 15 rader fick nytt facit. Nu blir alla rätt, men då är de inte längre ett prov. Samma AI skrev både meningarna och koden, så vänta dig fler fel i verkligheten.
 
 </details>
 
@@ -88,6 +107,9 @@ Svarstiden är omkring 10 ms per mening på en serverprocessor. Raspberry Pi och
 
 - Lås och portar öppnas bara efter ett ja. Det går att stänga av.
 - Finns det flera lås frågar den vilket du menar. "Lås upp dörren" låser inte upp alla.
+- Ska ett lås öppnas senare frågar den när du säger det, inte när det är dags.
+- Går tiden eller villkoret inte att förstå gör den inget alls, hellre än att göra det på en gång.
+- Det som är planerat finns kvar efter en omstart. Var Home Assistant avstängt mer än fem minuter förbi klockslaget görs det inte i efterhand. Då får du en notis, och likaså om något inte gick att göra.
 - En fråga ändrar aldrig något: "är musiken pausad?" pausar inte musiken.
 - Är modellen osäker frågar den "Menade du …?" i stället för att gissa.
 - Den kan bara peka på saker som finns i hemmet, så den kan inte hitta på en enhet.
@@ -97,8 +119,11 @@ Svarstiden är omkring 10 ms per mening på en serverprocessor. Raspberry Pi och
 ## Det den inte kan
 
 - Föra samtal eller svara på frågor om världen. Det gör reservagenten.
-- Klockslag och villkor, som "tänd klockan sju" eller "starta fläkten om det är varmt". Den säger nej i stället för att göra det på en gång. "Om tio minuter" går bra.
-- Kalendrar och påminnelser.
+- Start och slut i samma mening, som "tänd mellan sju och nio". Säg dem var för sig.
+- Vänta på att en maskin blir klar, som "släck när tvätten är klar".
+- Fler än två villkor på en gång, eller "annars".
+- Väcka eller påminna i webbläsaren. Det kräver en högtalare eller telefon som kan ringa. Ha en annan väckarklocka också när det är viktigt.
+- Flytta eller ta bort händelser i kalendern, eller lägga in sådana som återkommer.
 - Styra hemlarm.
 - Spela en viss artist eller låt utan en spelare som går att söka i. Det brukar kräva Music Assistant.
 - Städa ett enskilt rum, om inte dammsugarens integration stöder `vacuum.clean_area`.
@@ -123,6 +148,8 @@ En pekare väljer en plats i listan över prylar i stället för att skriva ut e
 
 Träningsmeningarna är genererade: slumpade hem, med svensk böjning inlärd ur UniMorph. Verkliga meningar ur Talbanken och Europarl lär modellen vad som *inte* är kommandon.
 
+Klockslag, dagar och villkor läses av regler, inte av modellen. Resten av meningen är ett vanligt kommando. Villkoret görs om till en fråga som modellen redan kan: "om altandörren är öppen" blir "är altandörren öppen".
+
 Modellen läser en mening i taget. "Den" och "och Kian?" skrivs om med det man nyss talade om innan meningen tolkas.
 
 ## Vad som finns var
@@ -132,7 +159,7 @@ Modellen läser en mening i taget. "Den" och "och Kian?" skrivs om med det man n
 | `custom_components/tjelvar` | Integrationen. `core/` är en kopia av `tjelvar/` plus vikterna och skrivs av `pack.sh` |
 | `tjelvar/` | Modellens körning, textbehandling, hemmet och svaren |
 | `train/` | Datagenerator, modell i PyTorch och träning. `vikter.pt` är startpunkten för vidare träning |
-| `eval/` | Testhem och mätning |
+| `eval/` | Testhem och mätning. `python -m eval.planer` mäter klockslag, villkor och kalender |
 | `tests/` | Tester som kör integrationen i en riktig Home Assistant |
 | `web/` | En testsida där samma modell körs i webbläsaren |
 

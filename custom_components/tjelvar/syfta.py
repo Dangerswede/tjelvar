@@ -96,6 +96,11 @@ def later(text: str) -> bool:
     return bool(_TID.search(text) and re.search(rf"\b{_GOR}\b", text, re.I))
 
 
+def regret(text: str) -> bool:
+    """"Ångra det", "nej strunt i det": det som nyss sades ska inte gälla."""
+    return bool(re.fullmatch(r"(?:nej |nä |äh |okej |ok |men )*(?:ångra(?: det)?|strunta? i det(?: där)?|glöm det(?: där)?|det (?:var|blev) fel|inte så|avbryt|ta bort (?:det|den)|låt bli|låt det vara)[\s.!]*", text.strip(), re.I))
+
+
 def both(text: str) -> bool:
     """Svar på "Vilken menar du?" som betyder allihop."""
     return bool(re.fullmatch(r"(?:ja,? )?(?:alla|allihop|allihopa|samtliga|båda|bägge|varenda en)(?: (?:två|tre|fyra|dörrarna|lamporna|tack|av dem))*[\s.!]*", text.strip(), re.I))

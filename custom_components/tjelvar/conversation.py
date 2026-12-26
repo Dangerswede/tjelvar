@@ -6,6 +6,7 @@ import asyncio
 import logging
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -18,14 +19,17 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import TjelvarEntry, musik, syfta
+from . import TjelvarEntry, musik, syfta, tid
 from .const import CONF_CONFIRM, CONF_FALLBACK, CONF_SHORT, CONF_SHY, DEFAULT_SHY, DOMAIN, MEMORY_SECONDS
+from .ask import ask, risky
 from .core import replies
 from .core.home import Entity, Home, Op, is_bell, named, other_door, resolve
 from .core.morph import area_definite, swedish
 from .core.runtime import Result, Tjelvar
 from .core.schema import Frame
-from .core.text import name_words
+from .core.text import name_words, phonetic
+from .planer import Planer
+from .senare import Senare
 
 _LOGGER = logging.getLogger(__name__)
 RESUME_SECONDS = 5                                     # så länge väntar vi på att musiken ska komma igång
@@ -39,7 +43,7 @@ CHAT = {"greet", "thanks", "who", "help", "how", "joke", "night", "morning", "ne
 SEEN = {"on", "off", "toggle", "dim", "dim_up", "dim_down", "color", "temp", "open", "close", "stop", "setpos", "fan_speed",
         "play", "pause", "next", "prev", "vol_set", "vol_up", "vol_down", "mute", "unmute"}
 SEEN_DOMAINS = {"light", "switch", "input_boolean", "fan", "cover", "media_player"}
-LATER = "Klockslag och villkor klarar jag inte. Däremot kan jag vänta ett antal minuter, till exempel: släck i köket om tio minuter."
+LATER = "Jag förstod inte riktigt när. Säg till exempel: släck i hallen klockan tio, eller: tänd i hallen när någon kommer hem."
 ONLY_READ = {"sensor", "binary_sensor", "select", "number", "weather", "person", "calendar"}
 ATTRS = ("current_temperature", "temperature", "media_title", "media_artist", "volume_level")
 
@@ -60,6 +64,11 @@ class Memory:
     turn: list[Op] = field(default_factory=list)         # allt i förra meningen
     text: str = ""                                       # förra frågan, omskriven
     subject: str | None = None                           # det den handlade om: "volvon"
+    sen: tid.Del | None = None                           # tiden för det som väntar på rum
+    ja: Callable | None = None                           # görs om nästa svar är ja
+    svar: Callable | None = None                         # tar hand om nästa svar, om det går att förstå
+    halv: str = ""                                       # kommandot som väntar på en tid
+    nyss: list[str] = field(default_factory=list)        # planen som nyss sparades, så att "nej" tar bort den
 
 
 class Problem(Exception):
@@ -74,12 +83,15 @@ class Ask(Exception):
         self.op = op
 
 
-class TjelvarAgent(conversation.ConversationEntity):
+class TjelvarAgent(Senare, conversation.ConversationEntity):
     """Svensk samtalsagent."""
 
     _attr_has_entity_name = True
     _attr_name = None
     _attr_supported_features = conversation.ConversationEntityFeature.CONTROL
+    _unrecorded_attributes = frozenset({"planerat"})
+    svarar = CHAT | READS
+    fel = (Problem, Ask)
 
     def __init__(self, entry: TjelvarEntry) -> None:
         """Spara modell och inställningar."""
@@ -88,6 +100,22 @@ class TjelvarAgent(conversation.ConversationEntity):
         self._attr_device_info = dr.DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name="Tjelvar", model="Tjelvar 1", entry_type=dr.DeviceEntryType.SERVICE)
         self._sig: Any = None
         self._mem: dict[str, Memory] = {}
+
+    async def async_added_to_hass(self) -> None:
+        """Ta fram det som planerades innan omstarten."""
+        await super().async_added_to_hass()
+        self.planer = Planer(self.hass, self._kor_plan, self.async_write_ha_state)
+        await self.planer.starta()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Sluta bevaka. Planerna ligger kvar på disk."""
+        self.planer.stoppa()
+        await super().async_will_remove_from_hass()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Det som är planerat, så att det går att se utan att fråga."""
+        return {"planerat": [self._rad(p) for p in self.planer.alla.values()]}
 
     @property
     def supported_languages(self) -> list[str] | Literal["*"]:
@@ -143,12 +171,12 @@ class TjelvarAgent(conversation.ConversationEntity):
         """Sant om man pratar med en högtalare och allt som styrdes finns i samma rum."""
         if not (here and user_input.satellite_id and self.entry.options.get(CONF_SHORT, True)):
             return False
-        return all(o.act in SEEN and o.ids and not _risky(home, o) and all(home.by_id[i].domain in SEEN_DOMAINS and home.by_id[i].area == here for i in o.ids) for o in ops)
+        return all(o.act in SEEN and o.ids and not risky(home, o) and all(home.by_id[i].domain in SEEN_DOMAINS and home.by_id[i].area == here for i in o.ids) for o in ops)
 
     # ------------------------------------------------------------------ samtalet
     async def _async_handle_message(self, user_input: conversation.ConversationInput, chat_log: conversation.ChatLog) -> conversation.ConversationResult:
         """Tolka, utför, svara."""
-        text, opt = user_input.text.strip(), self.entry.options
+        text = user_input.text.strip()
         home, here = self._home(), self._here(user_input)
         key = user_input.satellite_id or user_input.device_id or chat_log.conversation_id
         mem = self._mem.get(key)
@@ -160,17 +188,34 @@ class TjelvarAgent(conversation.ConversationEntity):
         intents = [f.intent for f in r.frames]
         _LOGGER.debug("%r -> %s (p=%.2f, svagast %.2f)", text, r.frames, r.p, r.pmin)
 
-        pending, asked = mem.pending, mem.asked
-        mem.pending, mem.asked = [], []
-        if pending and intents[0] in ("yes", "no", "nevermind"):
+        pending, asked, sen, ja, svar, halv, nyss = mem.pending, mem.asked, mem.sen, mem.ja, mem.svar, mem.halv, mem.nyss
+        mem.pending, mem.asked, mem.sen, mem.ja, mem.svar, mem.halv, mem.nyss = [], [], None, None, None, "", []
+        if (pending or ja) and intents[0] in ("yes", "no", "nevermind"):
             if intents[0] != "yes":
                 return self._say(user_input, chat_log, "Okej, då låter jag bli.")
-            return await self._run(user_input, chat_log, home, here, pending, mem)
+            return await ja(user_input, chat_log) if ja else await self._run(user_input, chat_log, home, here, pending, mem)
+        if svar and (x := await svar(user_input, chat_log)) is not None:
+            return x
+        if nyss and (set(intents) <= {"no", "nevermind"} or syfta.regret(user_input.text)):
+            await self.planer.bort(nyss)
+            return self._say(user_input, chat_log, "Okej, då låter jag bli.")
 
         if asked and asked[0].ids and (chosen := asked[0].ids if syfta.both(text) else _chosen(home, asked[0].ids, text)):       # "Vilken menar du: ytterdörren eller altandörren?"
             asked[0].ids, asked[0].problem, asked[0].scope, asked[0].places = chosen, "", "entity", ()
-            return await self._go(user_input, chat_log, home, here, asked, mem)
+            return await self._go(user_input, chat_log, home, here, asked, mem, sen)
+        if not (asked and intents == ["repeat"]) and (x := await self._senare(user_input, chat_log, home, here, r, mem, halv, nyss)) is not None:
+            return x
+        ops = await self._ops(user_input, chat_log, home, here, text, r, asked, mem, sen)
+        if not isinstance(ops, list):
+            return ops
+        slag = lambda o: {i.split(".")[0] for i in o.ids}
+        same = sen and asked and any(o.act == asked[0].act and (not asked[0].ids or slag(o) & slag(asked[0])) for o in ops)          # "I vilket rum?" -> "i köket": tiden hör till
+        return await self._go(user_input, chat_log, home, here, ops, mem, sen if same else None)
 
+    async def _ops(self, user_input, chat_log, home: Home, here: str | None, text: str, r: Result, asked: list[Op], mem: Memory, sen: tid.Del | None = None) -> list[Op] | conversation.ConversationResult:
+        """Åtgärderna, eller en motfråga om något är oklart. sen är tiden, om de ska göras senare."""
+        opt, intents = self.entry.options, [f.intent for f in r.frames]
+        nar = f" {self._nar(sen)}" if sen else ""
         # fritext som ropas ut, spelas eller skrivs ned kräver mer: tv-ljud får inte bli ett meddelande i hela huset
         free = any(f.intent in ("broadcast", "list_add", "play_media") for f in r.frames)
         shy = opt.get(CONF_SHY, DEFAULT_SHY)
@@ -184,7 +229,8 @@ class TjelvarAgent(conversation.ConversationEntity):
             frames = [f for f in frames if f.intent in CHAT | READS]
             if not frames:
                 return await self._fallback(user_input, chat_log)
-        if any(f.intent not in CHAT | READS | FREE for f in frames) and syfta.later(text):       # "släck klockan tio" får inte släcka nu
+        vantar = any(f.intent.startswith("timer") for f in frames)                            # "om tio minuter" sköts av en timer
+        if any(f.intent not in CHAT | READS | FREE for f in frames) and (syfta.later(text) or not sen and not vantar and tid.nagot(text)):       # "släck klockan tio" får inte släcka nu
             return await self._fallback(user_input, chat_log)
         ops = resolve(home, frames, here, asked[0] if asked and intents == ["repeat"] else mem.last)
         if any(o.act == "unknown" for o in ops):
@@ -206,7 +252,7 @@ class TjelvarAgent(conversation.ConversationEntity):
             elif o.act in ("lock", "unlock") and o.scope == "entity" and len(o.ids) == 1 and len(ops) == 1 and other_door(home, text, o.ids[0]):       # rätt dörr finns inte: fråga
                 o.ids, o.problem = tuple(e.id for e in home.entities if e.domain == "lock"), "where"
         if (o := next((o for o in ops if o.problem == "where"), None)) is not None:
-            mem.asked = [o]
+            mem.asked, mem.sen = [o], sen
             val = [replies.title(home.by_id[i]) if o.act not in ("lock", "unlock") else replies._lockname([home.by_id[i]]) for i in o.ids]
             return self._say(user_input, chat_log, f"Vilken menar du: {' eller '.join([', '.join(val[:-1]), val[-1]])}?" if 1 < len(set(val)) <= 4 else "I vilket rum?", more=True)
         for o in ops:                                 # "det är kallt i sovrummet" i ett hus med en enda värmekälla
@@ -215,24 +261,35 @@ class TjelvarAgent(conversation.ConversationEntity):
                 if src:
                     rum = replies.where(o.places)
                     o.ids, o.problem, o.places, o.scope = tuple(src), "", (), "entity"
-                    mem.pending = ops
-                    return self._say(user_input, chat_log, f"Det finns ingen termostat {rum}. Ska jag {_ask(home, o)} i hela huset?", more=True)
+                    self._vid_ja(home, here, ops, mem, sen)
+                    return self._say(user_input, chat_log, f"Det finns ingen termostat {rum}. Ska jag {ask(home, o)} i hela huset{nar}?", more=True)
         acts = [o for o in ops if o.act not in CHAT | READS]
         if acts and unsure and r.next_best and (r.pmin + r.next_best[1]) * 100 >= (max(shy, 80) if free and shy else shy):       # två tolkningar som ger samma sak är ingen osäkerhet
             other = await self.hass.async_add_executor_job(self._next, home, r, here)
             unsure = other.pmin * 100 < shy or _same(ops) != _same(resolve(home, other.frames, here, mem.last))
-        if acts and unsure:
-            mem.pending = ops
-            q = replies.merge([_ask(home, o) for o in acts]).rstrip(".")
-            return self._say(user_input, chat_log, f"Menade du att jag ska {q}?", more=True)
-        return await self._go(user_input, chat_log, home, here, ops, mem)
+        if acts and (unsure or any(_annan_scen(home, text, o) for o in acts)):
+            self._vid_ja(home, here, ops, mem, sen)
+            if len(ops) == 1:                          # "Menade du sovrumsfläkten?" -> "källarfläkten"
+                mem.asked, mem.sen = ops, sen
+            q = replies.merge([ask(home, o) for o in acts]).rstrip(".")
+            return self._say(user_input, chat_log, f"Menade du att jag ska {q}{nar}?", more=True)
+        return ops
 
-    async def _go(self, user_input, chat_log, home: Home, here: str | None, ops: list[Op], mem: Memory) -> conversation.ConversationResult:
-        """Utför, men fråga först om något släpper in någon i huset."""
-        acts = [o for o in ops if o.act not in CHAT | READS]
-        if self.entry.options.get(CONF_CONFIRM, True) and (risky := [o for o in acts if _risky(home, o)]):
+    def _vid_ja(self, home: Home, here: str | None, ops: list[Op], mem: Memory, sen: tid.Del | None) -> None:
+        """Det som ska hända om svaret är ja."""
+        if sen:
+            mem.ja = lambda ui, log: self._boka_in(ui, log, home, here, [(sen, ops)], mem)
+        else:
             mem.pending = ops
-            return self._say(user_input, chat_log, f"Ska jag {replies.merge([_ask(home, o) for o in risky]).rstrip('.')}?", more=True)
+
+    async def _go(self, user_input, chat_log, home: Home, here: str | None, ops: list[Op], mem: Memory, sen: tid.Del | None = None) -> conversation.ConversationResult:
+        """Utför, men fråga först om något släpper in någon i huset."""
+        if sen:
+            return await self._boka_in(user_input, chat_log, home, here, [(sen, ops)], mem)
+        acts = [o for o in ops if o.act not in CHAT | READS]
+        if self.entry.options.get(CONF_CONFIRM, True) and (farliga := [o for o in acts if risky(home, o)]):
+            mem.pending = ops
+            return self._say(user_input, chat_log, f"Ska jag {replies.merge([ask(home, o) for o in farliga]).rstrip('.')}?", more=True)
         return await self._run(user_input, chat_log, home, here, ops, mem)
 
     async def _understand(self, home: Home, text: str, here: str | None, mem: Memory) -> tuple[str, Result]:
@@ -361,6 +418,16 @@ class TjelvarAgent(conversation.ConversationEntity):
         op.ids = tuple(s.entity_id for s in out)
         return out
 
+    def _gar_inte(self, home: Home, op: Op) -> str | None:
+        """Varför åtgärden inte går att göra, om det syns redan innan den provas."""
+        if op.problem == "empty":
+            w = f" {replies.where(op.places)}" if op.places else ""
+            kind = replies._KIND.get(op.args.get("dc") or op.args.get("_d") or "", ("", "något sådant"))[1]
+            return f"Jag hittar inga {kind}{w}" if kind != "något sådant" else f"Jag hittar inget sådant{w}"
+        if op.act in ("on", "off", "toggle", "open", "close", "stop", "setpos") and (las := [i for i in op.ids if home.by_id[i].domain in ONLY_READ]):
+            return f"{replies.cap(replies.title(home.by_id[las[0]]))} går bara att läsa av"
+        return None
+
     async def _do(self, user_input, home: Home, op: Op) -> str:
         a, v, call = op.act, op.args.get("v"), lambda d, s, ids, **k: self._call(user_input, d, s, ids, **k)
         if a in CHAT:
@@ -387,10 +454,8 @@ class TjelvarAgent(conversation.ConversationEntity):
             return "Meddelandet är skickat"
         if a == "play_media":
             return await self._play(user_input, home, op)
-        if op.problem == "empty":
-            w = f" {replies.where(op.places)}" if op.places else ""
-            kind = replies._KIND.get(op.args.get("dc") or op.args.get("_d") or "", ("", "något sådant"))[1]
-            raise Problem(f"Jag hittar inga {kind}{w}" if kind != "något sådant" else f"Jag hittar inget sådant{w}")
+        if (hinder := self._gar_inte(home, op)):
+            raise Problem(hinder)
         st = self._live(home, op)
         ids = [s.entity_id for s in st]
         if a == "on" and "mörk" in user_input.text.lower() and all(s.domain == "light" for s in st) and any(s.state == "on" for s in st):
@@ -406,8 +471,6 @@ class TjelvarAgent(conversation.ConversationEntity):
                     await call(d, "trigger", x)
                 elif d in ("scene", "script") and a != "off":
                     await call(d, "turn_on", x)
-                elif d in ONLY_READ:
-                    raise Problem(f"{replies.cap(replies.title(home.by_id[x[0]]))} går bara att läsa av")
                 elif d == "media_player" and a == "on" and (paus := [s.entity_id for s in st if s.entity_id in x and s.state == "paused"]):
                     await call(d, "media_play", paus)              # "sätt igång högtalaren igen": den är redan på, men pausad
                     if rest := [i for i in x if i not in paus]:
@@ -421,8 +484,6 @@ class TjelvarAgent(conversation.ConversationEntity):
         elif a in ("open", "close", "stop", "setpos"):
             for d in dict.fromkeys(s.domain for s in st):
                 x = [s.entity_id for s in st if s.domain == d]
-                if d in ONLY_READ:
-                    raise Problem(f"{replies.cap(replies.title(home.by_id[x[0]]))} går bara att läsa av")
                 if d == "lock" and a in ("open", "close"):
                     await call("lock", "unlock" if a == "open" else "lock", x)
                 elif d in ("switch", "input_boolean") and a in ("open", "close"):       # bevattning på en vanlig strömbrytare
@@ -744,6 +805,15 @@ def _of_kind(home: Home, text: str, domain: str, frame: Frame) -> Frame | None:
     return Frame("q", hit) if len(hit) == 1 else Frame("which", room, slots={"d": domain, "st": "on"}) if hit else None
 
 
+def _annan_scen(home: Home, text: str, op: Op) -> bool:
+    """"Kör godnatt" när det bara finns en scen som heter Solnedgång: fråga hellre än att köra den."""
+    es = [home.by_id[i] for i in op.ids]
+    if op.act != "on" or op.scope != "entity" or not es or any(e.domain not in ("scene", "script", "automation") for e in es):
+        return False
+    said = syfta.words(text)
+    return not any(tid.samma(a, b) or phonetic(a) == phonetic(b) or min(len(a), len(b)) > 3 and (a in b or b in a) for e in es for n in (e.name, *e.aliases) for b in syfta.words(n) for a in said)
+
+
 def _chosen(home: Home, ids, text: str) -> tuple[str, ...]:
     """Vilken av de uppräknade som svaret pekar ut, vid namn eller rum."""
     said = f" {' '.join(name_words(re.sub(r'^(?:den|det|jag menar|menar) ', '', text.strip().lower())))} "
@@ -752,40 +822,3 @@ def _chosen(home: Home, ids, text: str) -> tuple[str, ...]:
     room = [e.id for e in es if e.area and any(f" {' '.join(name_words(n))} " in said for n in (e.area, area_definite(e.area)))]
     form = [i for i in named(home, re.sub(r"\b(?:den|det|i|på|vid|jag|menar|tack)\b", "", said), tuple({e.domain for e in es})) if i in ids]
     return next((tuple(x) for x in (full, form, room) if len(x) == 1), ())
-
-
-def _risky(home: Home, op: Op) -> bool:
-    """Sådant som släpper in någon i huset kräver ett ja."""
-    if op.act == "unlock" or op.act == "open" and any(home.by_id[i].domain == "lock" for i in op.ids):
-        return True
-    return op.act in ("open", "setpos") and any(home.by_id[i].dclass in ("garage", "garage_door", "gate", "door") for i in op.ids)
-
-
-_INF = {"on": "tända", "off": "släcka", "dim": "dimra", "dim_up": "höja ljuset för", "dim_down": "sänka ljuset för", "color": "byta färg på", "temp": "ändra ljuset på", "open": "öppna", "close": "stänga", "lock": "låsa",
-        "unlock": "låsa upp", "setpos": "ställa in", "climate_set": "ställa värmen på", "climate_up": "höja värmen", "climate_down": "sänka värmen", "vac_start": "starta dammsugaren", "vac_dock": "skicka hem dammsugaren",
-        "vac_area": "dammsuga", "play": "spela musik", "pause": "pausa musiken", "next": "byta låt", "prev": "ta förra låten", "vol_set": "ställa volymen på", "vol_up": "höja volymen", "vol_down": "sänka volymen",
-        "mute": "tysta ljudet", "unmute": "sätta på ljudet", "timer_start": "starta en timer", "broadcast": "ropa ut", "timer_cancel": "ta bort timern"}
-
-
-def _ask(home: Home, op: Op) -> str:
-    """Åtgärden som fråga: 'släcka i köket'."""
-    v = _INF.get(op.act, "göra det")
-    es = [home.by_id[i] for i in op.ids]
-    if op.act in ("on", "off") and any(e.domain != "light" for e in es):
-        v = {"on": "sätta på", "off": "stänga av"}[op.act] if any(e.domain not in ("scene", "script") for e in es) else "köra"
-    if op.act in ("climate_set", "vol_set"):
-        return f"{v} {replies.num(op.args['v'])} {'grader' if op.act == 'climate_set' else 'procent'}"
-    if op.act == "timer_start":
-        return f"{v} på {replies.dur(op.args.get('h', 0) * 3600 + op.args.get('m', 0) * 60 + op.args.get('s', 0))}"
-    if op.act == "play_media":
-        return f"spela {op.args.get('q')}"
-    if op.act == "broadcast":
-        return f"ropa ut: {op.args.get('msg')}"
-    if op.act.startswith("list_"):
-        return {"list_add": f"lägga till {op.args.get('i')}", "list_remove": f"ta bort {op.args.get('i')}", "list_done": f"bocka av {op.args.get('i')}"}[op.act]
-    if op.act in ("lock", "unlock"):
-        return f"{v} {replies._lockname(es)}"
-    if v.split()[-1] in ("dammsugaren", "musiken", "låt", "låten", "musik", "volymen", "värmen", "ljudet", "ut", "timern"):
-        return v
-    tail = replies.names(replies.title(e) for e in es) if op.scope == "entity" or not op.places and op.scope != "home" and 1 <= len(es) <= 3 else "i hela huset" if op.scope == "home" else replies.where(op.places)
-    return f"{v} {tail}" + (f" till {replies.num(op.args['v'])} procent" if op.act == "dim" else "")

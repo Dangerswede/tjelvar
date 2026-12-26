@@ -1,0 +1,26 @@
+# Kalendern. Skrivet innan koden fanns. Första körningen gav 21 av 23. Klockan är lördag 2026-12-26 21.55.
+# Händelser: Tandläkare sö 27 10.00-11.00 | Middag med Elsa sö 27 18.00-21.00 | Möte med banken må 28 13.00-14.00 | Sophämtning (heldag) ti 29 | Fotboll Olle on 30 17.00-18.30 | Nyårsfest to 31 19.00- | Fika med Kerstin lö 26 14.00-15.00 (varit)
+# mening => det som ska finnas i svaret, åtskilt med komma. ! före = får inte finnas. boka: titel | start | slut
+vad har jag i kalendern imorgon => tandläkare, middag med elsa, !banken
+har jag något inplanerat på måndag => banken, 13, !tandläkare
+vad har jag för möten på måndag => banken
+när är mitt nästa möte => banken
+vad är nästa sak i kalendern => tandläkare, 10
+när är tandläkaren => imorgon, 10
+när ska jag till tandläkaren => imorgon, 10
+vad händer på onsdag => fotboll
+vad gör vi på nyårsafton => nyårsfest
+vad står det i kalendern på tisdag => sophämtning, hela dagen
+har vi något i kalendern på fredag => nej
+vad har jag kvar idag => inget
+vad händer i veckan => tandläkare, banken, fotboll
+när är middagen med elsa => imorgon, 18
+är jag ledig på fredag => ja
+är jag ledig imorgon => nej, tandläkare
+hur ser måndagen ut => banken
+när börjar fotbollen på onsdag => 17
+boka frisör på onsdag klockan tio => boka: Frisör | 2026-12-30T10:00 | 2026-12-30T11:00
+lägg in möte med skolan i kalendern på måndag klockan nio => boka: Möte med skolan | 2026-12-28T09:00 | 2026-12-28T10:00
+boka in padel imorgon mellan fyra och sex => boka: Padel | 2026-12-27T16:00 | 2026-12-27T18:00
+lägg till julgransplundring i kalendern den 13 januari => boka: Julgransplundring | 2027-01-13 | 2027-01-14
+skriv in besiktning av bilen på tisdag klockan halv nio => boka: Besiktning av bilen | 2026-12-29T08:30 | 2026-12-29T09:30

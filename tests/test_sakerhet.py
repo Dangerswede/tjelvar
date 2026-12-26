@@ -86,9 +86,9 @@ async def test_en_ventil_ar_inget_solskydd(hus):
 
 async def test_klockslag_och_villkor_gors_inte_pa_en_gang(hus):
     hass, by, say, ny, gjort = hus
-    for t in ["släck i hallen klockan tio", "släck i hallen när det blir ljust", "tänd i köket om det är mörkt ute", "sänk värmen till 18 grader klockan elva ikväll", "släck i hallen varje kväll", "tänd i köket vid solnedgången", "om ingen är hemma släck i hallen"]:
+    for t in ["släck i hallen klockan tio", "släck i hallen när det blir ljust", "sänk värmen till 18 grader klockan elva ikväll", "släck i hallen varje kväll", "tänd i köket vid solnedgången", "släck i hallen när filmen är slut", "tänd i köket mellan sju och åtta"]:
         s = await say(t, t)
-        assert "Klockslag och villkor" in s, (t, s)
+        assert not s.startswith("Jag har"), (t, s)
     assert gjort == [] and not say.timers
     assert await say("släck i hallen om tio minuter") == "Okej, om 10 minuter."
 
@@ -168,3 +168,14 @@ async def test_flakten_ar_ingen_strombrytare(hus):
     assert _of_kind(h, "stäng av fläkten i vardagsrummet", "fan", Frame("off", [ix["switch.s"]])).targets == [ix["fan.t"]]
     assert _of_kind(h, "stäng av fläkten i badrummet", "fan", Frame("off", [ix["switch.f"]])) is None
     assert _of_kind(h, "stäng av fläkten", "fan", Frame("off", [ix["fan.t"]])) is None
+
+
+async def test_en_scen_med_annat_namn_kors_inte(hus):
+    """"Kör godnatt" ska inte bli scenen Solnedgång bara för att den är ensam."""
+    hass, by, say, ny, gjort = hus
+    ny("scene.sol", "Solnedgång", "Uterum", "2026-12-22T14:02:54+00:00", ["turn_on"])
+    await say("kör godnatt")
+    await say("kör middagsljuset")
+    assert not [g for g in gjort if g[0] == "scene.turn_on"]
+    assert await say("sätt på solnedgång", "b") == "Kör Solnedgång."
+    assert [g[1] for g in gjort if g[0] == "scene.turn_on"] == [("scene.sol",)]

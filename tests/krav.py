@@ -4,7 +4,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 ROT = Path(find_spec("homeassistant").submodule_search_locations[0]) / "components"
-kvar, sett, krav = ["conversation", "assist_pipeline", "assist_satellite", "intent", "todo", "weather", "media_player", "cover", "lawn_mower", "vacuum", "hassio"], set(), set()
+kvar, sett, krav = ["conversation", "calendar", "assist_pipeline", "assist_satellite", "intent", "todo", "weather", "media_player", "cover", "lawn_mower", "vacuum", "hassio"], set(), set()
 while kvar:
     d = kvar.pop()
     f = ROT / d / "manifest.json"

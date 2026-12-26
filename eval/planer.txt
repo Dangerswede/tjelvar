@@ -1,0 +1,128 @@
+# Första körningen gav 107 av 113. Raden "när jag går" fick sedan nytt facit: är man inloggad i appen går det att veta vem "jag" är.
+# Klockslag, villkor och påminnelser. Skrivet innan koden fanns. Klockan är lördag 2026-12-26 21.55.
+# mening => kommando | när
+# när: @datum = en gång, dagar + tid = återkommande, sol = solen, om = kolla nu, när = vänta en gång, varje = vänta varje gång, vägra = säg nej, - = vanlig mening
+# --- klockslag, en gång
+släck i hallen klockan tio => släck i hallen | @2026-12-26T22:00
+tänd i köket klockan sju => tänd i köket | @2026-12-27T07:00
+klockan elva ska du släcka i köket => släck i köket | @2026-12-26T23:00
+tänd fasadbelysningen klockan halv sju imorgon => tänd fasadbelysningen | @2026-12-27T06:30
+släck allt klockan 23.30 => släck allt | @2026-12-26T23:30
+släck allt kl 23:15 => släck allt | @2026-12-26T23:15
+sätt på kaffebryggaren imorgon bitti klockan sex => sätt på kaffebryggaren | @2026-12-27T06:00
+kan du sätta på kaffebryggaren klockan kvart i sju imorgon => sätt på kaffebryggaren | @2026-12-27T06:45
+starta dammsugaren imorgon klockan tio => starta dammsugaren | @2026-12-27T10:00
+starta dammsugaren på måndag klockan nio => starta dammsugaren | @2026-12-28T09:00
+på tisdag klockan 14 kan du starta dammsugaren => starta dammsugaren | @2026-12-29T14:00
+dra ner persiennen i sovrummet klockan kvart över tio => dra ner persiennen i sovrummet | @2026-12-26T22:15
+sänk värmen till 18 grader klockan elva ikväll => sänk värmen till 18 grader | @2026-12-26T23:00
+släck julgranen vid midnatt => släck julgranen | @2026-12-27T00:00
+imorgon klockan åtta drar du upp persiennen i sovrummet => dra upp persiennen i sovrummet | @2026-12-27T08:00
+stäng av tvn klockan tio => stäng av tvn | @2026-12-26T22:00
+stäng av vattenpumpen klockan tjugotvå och trettio => stäng av vattenpumpen | @2026-12-26T22:30
+tänd julgranen klockan fyra imorgon eftermiddag => tänd julgranen | @2026-12-27T16:00
+tänd i uterummet imorgon kväll klockan sju => tänd i uterummet | @2026-12-27T19:00
+släck i uterummet klockan ett i natt => släck i uterummet | @2026-12-27T01:00
+sätt på diskmaskinen klockan två i natt => sätt på diskmaskinen | @2026-12-27T02:00
+klockan fem i halv elva släcker du i vardagsrummet => släck i vardagsrummet | @2026-12-26T22:25
+släck i köket klockan tjugo över tio tack => släck i köket | @2026-12-26T22:20
+starta gräsklipparen på torsdag klockan tolv => starta gräsklipparen | @2026-12-31T12:00
+tänd i köket klockan 7.00 imorgon => tänd i köket | @2026-12-27T07:00
+spela musik i köket klockan sju imorgon => spela musik i köket | @2026-12-27T07:00
+dimra golvlampan till tio procent klockan halv elva => dimra golvlampan till tio procent | @2026-12-26T22:30
+lås tvättstugan klockan elva => lås tvättstugan | @2026-12-26T23:00
+# --- återkommande
+släck i hallen varje kväll klockan tio => släck i hallen | alla 22:00
+tänd i köket varje morgon klockan halv sju => tänd i köket | alla 06:30
+varje dag klockan fyra ska du tända julgranen => tänd julgranen | alla 16:00
+sätt på kaffebryggaren varje vardag klockan sex => sätt på kaffebryggaren | mån,tis,ons,tor,fre 06:00
+starta dammsugaren varje måndag klockan tio => starta dammsugaren | mån 10:00
+starta dammsugaren på vardagar klockan nio => starta dammsugaren | mån,tis,ons,tor,fre 09:00
+varje lördag och söndag klockan nio startar du dammsugaren => starta dammsugaren | lör,sön 09:00
+släck allt varje natt klockan ett => släck allt | alla 01:00
+höj värmen till 21 grader varje morgon klockan fem => höj värmen till 21 grader | alla 05:00
+starta dammsugaren varje fredag klockan 13 => starta dammsugaren | fre 13:00
+på helger klockan tio kan du dra upp persiennen i sovrummet => dra upp persiennen i sovrummet | lör,sön 10:00
+# --- solen
+tänd fasadbelysningen vid solnedgången => tänd fasadbelysningen | sol ned
+tänd fasadbelysningen varje kväll vid solnedgången => tänd fasadbelysningen | alla sol ned
+släck fasadbelysningen när solen går upp => släck fasadbelysningen | sol upp
+tänd fasadbelysningen när det blir mörkt => tänd fasadbelysningen | sol mörkt
+tänd i uterummet en halvtimme före solnedgången => tänd i uterummet | sol ned -30
+släck i uterummet en timme efter solnedgången => släck i uterummet | sol ned +60
+varje dag när solen går ner tänder du julgranen => tänd julgranen | alla sol ned
+när det blir ljust släck fasadbelysningen => släck fasadbelysningen | sol ljust
+# --- villkor nu
+starta dammsugaren om ingen är hemma => starta dammsugaren | om person ingen
+om det är varmare än 23 grader i sovrummet dra ner persiennen i sovrummet => dra ner persiennen i sovrummet | om num >23 Sovrum temperatur
+om det är kallare än 18 grader i sovrummet, höj värmen till 21 => höj värmen till 21 | om num <18 Sovrum temperatur
+sätt på vattenpumpen om det är under noll ute => sätt på vattenpumpen | om num <0 Utetemperatur
+tänd fasadbelysningen om det är mörkt ute => tänd fasadbelysningen | om mörkt
+släck i köket om tvn är på => släck i köket | om state TV on
+om altandörren är öppen sänk värmen till 15 => sänk värmen till 15 | om state Altandörr open
+starta diskmaskinen om elpriset är under 2 kronor => starta diskmaskinen | om num <2 Elpris
+fäll in markisen om det regnar => fäll in markisen | om väder regn
+släck i hallen om det inte är någon i hallen => släck i hallen | om state Rörelse hall off
+# --- vänta på något
+tänd i hallen när någon kommer hem => tänd i hallen | när person kommer
+släck allt när alla har gått => släck allt | när person alla borta
+säg till dammsugaren att börja när alla har åkt => starta dammsugaren | när person alla borta
+sänk värmen till 17 när ingen är hemma => sänk värmen till 17 | när person ingen
+fäll in markisen när det börjar regna => fäll in markisen | när väder regn
+så fort det börjar snöa tänder du fasadbelysningen => tänd fasadbelysningen | när väder snö
+när altandörren öppnas tänd i vardagsrummet => tänd i vardagsrummet | när state Altandörr open
+tänd i hallen när ytterdörren öppnas => tänd i hallen | när state Ytterdörr open
+sätt på vattenpumpen när temperaturen ute går under noll => sätt på vattenpumpen | när num <0 Utetemperatur
+när det blir varmare än 25 grader i sovrummet drar du ner persiennen i sovrummet => dra ner persiennen i sovrummet | när num >25 Sovrum temperatur
+stäng av kias laddning när batteriet i kian är över 80 procent => stäng av kia laddning | när num >80 Kia Batterinivå
+stäng av tvn när jag går => stäng av tvn | när person jag
+starta diskmaskinen så fort elpriset går under en krona => starta diskmaskinen | när num <1 Elpris
+släck i sovrummet när tvn stängs av => släck i sovrummet | när state TV off
+tänd i köket när det blir rörelse i hallen => tänd i köket | när state Rörelse hall on
+# --- varje gång
+varje gång ytterdörren öppnas ska du tända i hallen => tänd i hallen | varje state Ytterdörr open
+tänd alltid i hallen när någon kommer hem => tänd i hallen | varje person kommer
+släck i uterummet varje gång altandörren stängs => släck i uterummet | varje state Altandörr closed
+# --- båda
+släck allt klockan elva om ingen är hemma => släck allt | @2026-12-26T23:00 om person ingen
+tänd fasadbelysningen varje kväll klockan sex om det är mörkt => tänd fasadbelysningen | alla 18:00 om mörkt
+# --- väckning och påminnelser
+väck mig klockan sju => !väck | @2026-12-27T07:00
+väck mig kvart över sex imorgon => !väck | @2026-12-27T06:15
+ställ alarmet på halv åtta => !väck | @2026-12-27T07:30
+sätt ett alarm klockan sex imorgon bitti => !väck | @2026-12-27T06:00
+väck mig varje vardag klockan sex => !väck | mån,tis,ons,tor,fre 06:00
+påminn mig klockan elva om att låsa dörren => !påminn låsa dörren | @2026-12-26T23:00
+påminn mig om tvätten klockan halv elva => !påminn tvätten | @2026-12-26T22:30
+påminn mig imorgon klockan tolv att ringa mormor => !påminn ringa mormor | @2026-12-27T12:00
+påminn mig på måndag klockan åtta om att betala räkningen => !påminn betala räkningen | @2026-12-28T08:00
+kan du påminna mig om att ta medicinen varje kväll klockan nio => !påminn ta medicinen | alla 21:00
+# --- två i samma mening
+tänd i köket klockan sju och släck i köket klockan åtta => tänd i köket ; släck i köket | @2026-12-27T07:00 ; @2026-12-27T08:00
+tänd fasadbelysningen vid solnedgången och släck den klockan elva => tänd fasadbelysningen ; släck fasadbelysningen | sol ned ; @2026-12-26T23:00
+# --- säg nej i stället för att göra fel
+ha lampan i hallen tänd till klockan tio => | vägra
+tänd i hallen mellan sju och nio => | vägra
+tänd i hallen när filmen är slut => | vägra
+släck i hallen när tvätten är klar => | vägra
+starta dammsugaren någon gång imorgon => | vägra
+släck i köket imorgon => | vägra
+tänd varje kväll i hallen => | vägra
+# --- vanliga meningar som inte får bli planer
+vad är klockan => | -
+släck i hallen => | -
+släck i hallen om tio minuter => | -
+sätt en timer på tio minuter => | -
+när är diskmaskinen klar => | -
+hur varmt är det ute => | -
+är ytterdörren öppen => | -
+sätt värmen på 21 grader => | -
+dimra golvlampan till tio procent => | -
+lägg till tio ägg på inköpslistan => | -
+när går solen ner => | -
+blir det regn imorgon => | -
+hur varmt blir det imorgon => | -
+tänd i hallen om du kan => | -
+är någon hemma => | -
+sätt på alla lampor i köket => | -
+höj volymen till tio => | -

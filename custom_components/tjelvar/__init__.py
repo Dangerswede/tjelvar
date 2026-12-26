@@ -7,7 +7,9 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
+from .const import DOMAIN
 from .core.runtime import Tjelvar
 
 type TjelvarEntry = ConfigEntry[Tjelvar]
@@ -28,3 +30,8 @@ async def _reload(hass: HomeAssistant, entry: TjelvarEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: TjelvarEntry) -> bool:
     """Ta bort agenten."""
     return await hass.config_entries.async_unload_platforms(entry, [Platform.CONVERSATION])
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TjelvarEntry) -> None:
+    """Integrationen tas bort helt: då ska inget planerat ligga kvar."""
+    await Store(hass, 1, f"{DOMAIN}.planer").async_remove()
