@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -20,20 +21,26 @@ from homeassistant.util import dt as dt_util
 from . import TjelvarEntry, musik, syfta
 from .const import CONF_CONFIRM, CONF_FALLBACK, CONF_SHORT, CONF_SHY, DEFAULT_SHY, DOMAIN, MEMORY_SECONDS
 from .core import replies
-from .core.home import Entity, Home, Op, is_bell, resolve
+from .core.home import Entity, Home, Op, is_bell, named, other_door, resolve
+from .core.morph import area_definite, swedish
 from .core.runtime import Result, Tjelvar
 from .core.schema import Frame
+from .core.text import name_words
 
 _LOGGER = logging.getLogger(__name__)
 RESUME_SECONDS = 5                                     # så länge väntar vi på att musiken ska komma igång
 WHOLE_HOUSE = {"huset", "hela huset", "hela hemmet", "alla", "alla rum", "överallt"}
 KELVIN = {"warm": 2700, "neutral": 4000, "cool": 5500}
 QUERIES = {"q", "which", "all", "count", "measure"}
+READS = QUERIES | {"time", "date", "weather", "list_show", "timer_status"}
+FREE = {"list_add", "list_remove", "list_done", "broadcast", "play_media"}            # här kan villkor och klockslag höra till texten
 CHAT = {"greet", "thanks", "who", "help", "how", "joke", "night", "morning", "nevermind", "yes", "no", "unknown"}
 # det här syns eller hörs i rummet, så "Klart" räcker som svar. Värme, lås och dammsugare får hela svaret: där märks inte ett hörfel direkt
 SEEN = {"on", "off", "toggle", "dim", "dim_up", "dim_down", "color", "temp", "open", "close", "stop", "setpos", "fan_speed",
         "play", "pause", "next", "prev", "vol_set", "vol_up", "vol_down", "mute", "unmute"}
 SEEN_DOMAINS = {"light", "switch", "input_boolean", "fan", "cover", "media_player"}
+LATER = "Klockslag och villkor klarar jag inte. Däremot kan jag vänta ett antal minuter, till exempel: släck i köket om tio minuter."
+ONLY_READ = {"sensor", "binary_sensor", "select", "number", "weather", "person", "calendar"}
 ATTRS = ("current_temperature", "temperature", "media_title", "media_artist", "volume_level")
 
 
@@ -119,6 +126,11 @@ class TjelvarAgent(conversation.ConversationEntity):
         self.model.home = home
         return self.model.parse(text, here)
 
+    def _next(self, home: Home, r: Result, here: str | None) -> Result:
+        """Den näst troligaste tolkningen, i samma arbetstråd som den första."""
+        self.model.home = home
+        return self.model.parse(r.text, here, r.next_best[0])
+
     def _here(self, user_input: conversation.ConversationInput) -> str | None:
         """Rummet där man pratar. Högtalarens eget rum går före enhetens, som i Home Assistant."""
         sat = er.async_get(self.hass).async_get(user_input.satellite_id) if user_input.satellite_id else None
@@ -155,14 +167,26 @@ class TjelvarAgent(conversation.ConversationEntity):
                 return self._say(user_input, chat_log, "Okej, då låter jag bli.")
             return await self._run(user_input, chat_log, home, here, pending, mem)
 
+        if asked and asked[0].ids and (chosen := asked[0].ids if syfta.both(text) else _chosen(home, asked[0].ids, text)):       # "Vilken menar du: ytterdörren eller altandörren?"
+            asked[0].ids, asked[0].problem, asked[0].scope, asked[0].places = chosen, "", "entity", ()
+            return await self._go(user_input, chat_log, home, here, asked, mem)
+
         # fritext som ropas ut, spelas eller skrivs ned kräver mer: tv-ljud får inte bli ett meddelande i hela huset
         free = any(f.intent in ("broadcast", "list_add", "play_media") for f in r.frames)
         shy = opt.get(CONF_SHY, DEFAULT_SHY)
         unsure = r.pmin * 100 < (max(shy, 80) if free and shy else shy)
-        if intents == ["unknown"] or (unsure and "unknown" in intents):
+        lost = r.pmin < .5 and set(intents) <= CHAT or r.pmin < .4 and set(intents) <= READS or r.pmin < .6 and intents == ["repeat"]       # hellre "det förstod jag inte" än ett svar om fel sak
+        if intents == ["unknown"] or (unsure and "unknown" in intents) or lost and not asked or syfta.calendar(text) and set(intents) <= READS:
             return await self._fallback(user_input, chat_log)
         # "I vilket rum?" -> "köket": svaret kompletterar den obesvarade åtgärden
-        ops = resolve(home, r.frames, here, asked[0] if asked and intents == ["repeat"] else mem.last)
+        frames = r.frames
+        if syfta.question(text) and not all(f.intent in CHAT | READS for f in frames):       # en fråga får aldrig ändra något
+            frames = [f for f in frames if f.intent in CHAT | READS]
+            if not frames:
+                return await self._fallback(user_input, chat_log)
+        if any(f.intent not in CHAT | READS | FREE for f in frames) and syfta.later(text):       # "släck klockan tio" får inte släcka nu
+            return await self._fallback(user_input, chat_log)
+        ops = resolve(home, frames, here, asked[0] if asked and intents == ["repeat"] else mem.last)
         if any(o.act == "unknown" for o in ops):
             return await self._fallback(user_input, chat_log)
 
@@ -176,9 +200,15 @@ class TjelvarAgent(conversation.ConversationEntity):
                     o.problem = ""
         if (o := next((o for o in ops if o.problem == "missing"), None)) is not None:
             return self._say(user_input, chat_log, f"Jag hittar inget som heter {o.args['miss']} här hemma.", error=True)
+        for o in ops:                                 # "lås upp dörren" i ett hus med flera lås: gissa inte, och ta inte alla
+            if o.act == "unlock" and len(o.ids) > 1 and o.scope != "entity" and not syfta.everything(text):
+                o.problem = "where"
+            elif o.act in ("lock", "unlock") and o.scope == "entity" and len(o.ids) == 1 and len(ops) == 1 and other_door(home, text, o.ids[0]):       # rätt dörr finns inte: fråga
+                o.ids, o.problem = tuple(e.id for e in home.entities if e.domain == "lock"), "where"
         if (o := next((o for o in ops if o.problem == "where"), None)) is not None:
             mem.asked = [o]
-            return self._say(user_input, chat_log, "I vilket rum?", more=True)
+            val = [replies.title(home.by_id[i]) if o.act not in ("lock", "unlock") else replies._lockname([home.by_id[i]]) for i in o.ids]
+            return self._say(user_input, chat_log, f"Vilken menar du: {' eller '.join([', '.join(val[:-1]), val[-1]])}?" if 1 < len(set(val)) <= 4 else "I vilket rum?", more=True)
         for o in ops:                                 # "det är kallt i sovrummet" i ett hus med en enda värmekälla
             if o.act.startswith("climate") and o.problem == "empty" and o.places:
                 src = [e.id for e in home.entities if e.domain == "climate" and e.state not in ("off", "unavailable", "unknown")]
@@ -187,12 +217,20 @@ class TjelvarAgent(conversation.ConversationEntity):
                     o.ids, o.problem, o.places, o.scope = tuple(src), "", (), "entity"
                     mem.pending = ops
                     return self._say(user_input, chat_log, f"Det finns ingen termostat {rum}. Ska jag {_ask(home, o)} i hela huset?", more=True)
-        acts = [o for o in ops if o.act not in CHAT | QUERIES and o.act not in ("time", "date", "weather", "list_show", "timer_status")]
+        acts = [o for o in ops if o.act not in CHAT | READS]
+        if acts and unsure and r.next_best and (r.pmin + r.next_best[1]) * 100 >= (max(shy, 80) if free and shy else shy):       # två tolkningar som ger samma sak är ingen osäkerhet
+            other = await self.hass.async_add_executor_job(self._next, home, r, here)
+            unsure = other.pmin * 100 < shy or _same(ops) != _same(resolve(home, other.frames, here, mem.last))
         if acts and unsure:
             mem.pending = ops
             q = replies.merge([_ask(home, o) for o in acts]).rstrip(".")
             return self._say(user_input, chat_log, f"Menade du att jag ska {q}?", more=True)
-        if opt.get(CONF_CONFIRM, True) and (risky := [o for o in acts if _risky(home, o)]):
+        return await self._go(user_input, chat_log, home, here, ops, mem)
+
+    async def _go(self, user_input, chat_log, home: Home, here: str | None, ops: list[Op], mem: Memory) -> conversation.ConversationResult:
+        """Utför, men fråga först om något släpper in någon i huset."""
+        acts = [o for o in ops if o.act not in CHAT | READS]
+        if self.entry.options.get(CONF_CONFIRM, True) and (risky := [o for o in acts if _risky(home, o)]):
             mem.pending = ops
             return self._say(user_input, chat_log, f"Ska jag {replies.merge([_ask(home, o) for o in risky]).rstrip('.')}?", more=True)
         return await self._run(user_input, chat_log, home, here, ops, mem)
@@ -205,7 +243,7 @@ class TjelvarAgent(conversation.ConversationEntity):
         def sure(x: Result) -> bool:
             return not any(f.intent in CHAT for f in x.frames)
 
-        text = syfta.here(text)
+        text = syfta.here(syfta.plain(text))
         r = await parse(text)
         if (t := syfta.correction(text)) and (sure(x := await parse(t)) or syfta.removal(t)):
             text, r = t, x
@@ -225,6 +263,16 @@ class TjelvarAgent(conversation.ConversationEntity):
         elif one and one.intent in ("which", "count", "all") and one.slots.get("d") == "person" and syfta.motion(text):
             one.slots.pop("d")                                                   # "är det rörelse någonstans" frågar inte vem som är hemma
             one.slots.update(dc="motion", st="on")
+        if (act := syfta.bare(text)) and not any(c.kind == "entity" and " ".join(c.words) in ("lampan", "lamporna", "ljuset", "belysningen", "lyset") for c in home.cands):
+            r = Result(text, [Frame(act, slots={"d": "light"})], 1.0, 1.0)
+        ask = [f for f in r.frames if f.intent in READS] if syfta.question(text) else r.frames
+        if len(ask) == 1 and (one := ask[0]).intent == "q" and not one.same:
+            if not one.targets and (i := _battery(home, text, dev)) is not None:
+                r = Result(text, [Frame("q", [i])], 1.0, 1.0)
+            elif (d := syfta.kind(text)) and (f := _of_kind(home, text, d, one)):
+                r = Result(text, [f], 1.0, 1.0)
+        elif len(r.frames) == 1 and (one := r.frames[0]).intent in ("on", "off", "toggle") and one.targets and (d := syfta.kind(text)) and (f := _of_kind(home, text, d, one)):
+            r = Result(text, [f], r.p, r.pmin)               # "stäng av fläkten" får inte stänga av en strömbrytare i ett annat rum
         kind = {f.intent for f in r.frames}
         if not kind <= CHAT | {"repeat"}:
             mem.subject = syfta.subject(text, dev)
@@ -293,7 +341,7 @@ class TjelvarAgent(conversation.ConversationEntity):
         agent = self.entry.options.get(CONF_FALLBACK)
         if agent and agent != self.entity_id and self.hass.states.get(agent):
             return await conversation.async_converse(self.hass, user_input.text, chat_log.conversation_id, user_input.context, user_input.language, agent, user_input.device_id, user_input.satellite_id, user_input.extra_system_prompt)
-        return self._say(user_input, chat_log, replies.chat("unknown"), error=True)
+        return self._say(user_input, chat_log, LATER if syfta.later(user_input.text) else replies.chat("unknown"), error=True)
 
     # ------------------------------------------------------------------ åtgärder
     async def _call(self, user_input, domain: str, service: str, ids, **data) -> None:
@@ -324,7 +372,11 @@ class TjelvarAgent(conversation.ConversationEntity):
         if a == "weather":
             return await self._weather(op)
         if a in QUERIES:
+            if re.search(r"volym|ljudnivå|ljudet", user_input.text, re.I) and (vol := self._volume(home, op)):
+                return vol
             svar = replies.answer(home, op, dt_util.now())
+            if svar.startswith("Nej, inget spelas") and "paus" in user_input.text.lower() and (vilar := [home.by_id[i] for i in op.ids if home.by_id[i].state == "paused"]):
+                svar = replies.cap(replies.names(replies.reading(e) for e in vilar[:4]))
             return replies.cap(svar[5:]) if svar.startswith("Nej, ") and user_input.text.lower().startswith(("vilk", "vad ")) else svar
         if a.startswith("timer"):
             return await self._timer(user_input, op)
@@ -354,18 +406,31 @@ class TjelvarAgent(conversation.ConversationEntity):
                     await call(d, "trigger", x)
                 elif d in ("scene", "script") and a != "off":
                     await call(d, "turn_on", x)
-                elif d in ("sensor", "binary_sensor", "select", "number", "weather", "person"):
+                elif d in ONLY_READ:
                     raise Problem(f"{replies.cap(replies.title(home.by_id[x[0]]))} går bara att läsa av")
+                elif d == "media_player" and a == "on" and (paus := [s.entity_id for s in st if s.entity_id in x and s.state == "paused"]):
+                    await call(d, "media_play", paus)              # "sätt igång högtalaren igen": den är redan på, men pausad
+                    if rest := [i for i in x if i not in paus]:
+                        await call("homeassistant", "turn_on", rest)
+                elif d in ("cover", "valve"):
+                    await call(d, f"{'open' if a == 'on' else 'close' if a == 'off' else 'toggle'}_{d}" if a != "toggle" else "toggle", x)
                 else:
                     await call("homeassistant", {"on": "turn_on", "off": "turn_off", "toggle": "toggle"}[a], x)
         elif a in ("dim", "dim_up", "dim_down", "color", "temp"):
             await self._light(call, home, op, st)
         elif a in ("open", "close", "stop", "setpos"):
-            d = st[0].domain
-            if a == "setpos":
-                await call("cover", "set_cover_position", ids, position=int(v))
-            else:
-                await call(d, f"{a}_{d}", ids)
+            for d in dict.fromkeys(s.domain for s in st):
+                x = [s.entity_id for s in st if s.domain == d]
+                if d in ONLY_READ:
+                    raise Problem(f"{replies.cap(replies.title(home.by_id[x[0]]))} går bara att läsa av")
+                if d == "lock" and a in ("open", "close"):
+                    await call("lock", "unlock" if a == "open" else "lock", x)
+                elif d in ("switch", "input_boolean") and a in ("open", "close"):       # bevattning på en vanlig strömbrytare
+                    await call("homeassistant", "turn_on" if a == "open" else "turn_off", x)
+                elif a == "setpos":
+                    await call(d, f"set_{d}_position", x, position=int(v))
+                else:
+                    await call(d, f"{a}_{d}", x)
         elif a in ("lock", "unlock"):
             await call("lock", a, ids)
         elif a.startswith("climate"):
@@ -395,6 +460,14 @@ class TjelvarAgent(conversation.ConversationEntity):
         else:
             raise Problem("Det kan jag inte göra än")
         return replies.done(home, op)
+
+    def _volume(self, home: Home, op: Op) -> str | None:
+        """'Hur hög är volymen?': den som spelar går före, annars de som är på."""
+        es = [home.by_id[i] for i in op.ids if home.by_id[i].domain == "media_player" and home.by_id[i].attrs.get("volume_level") is not None]
+        es = [e for e in es if e.state == "playing"] or es
+        if not es:
+            return None
+        return replies.cap(replies.names(f"volymen på {replies.title(e)} är {replies.num(e.attrs['volume_level'] * 100, 0)} procent" for e in es[:3])) if len(es) > 1 else f"Volymen är {replies.num(es[0].attrs['volume_level'] * 100, 0)} procent"
 
     async def _light(self, call, home: Home, op: Op, st: list[State]) -> None:
         a, v, ids = op.act, op.args.get("v"), [s.entity_id for s in st if s.domain == "light"]
@@ -589,6 +662,8 @@ class TjelvarAgent(conversation.ConversationEntity):
             return f"Jag har lagt till {item}"
         have = await self._items(ids[0])
         if op.act == "list_show":
+            if have and user_input.text.lower().startswith("hur m"):
+                return f"Det står {len(have) if len(have) > 12 else replies._n(len(have)) if len(have) > 1 else 'en'} {'saker' if len(have) > 1 else 'sak'} på {name}: {replies.names(x.lower() for x in have[:15])}"
             return f"På {name} finns {replies.names(x.lower() for x in have[:15])}" + (f" och {len(have) - 15} saker till" if len(have) > 15 else "") if have else f"{replies.cap(name)} är tom"
         hit, sure = syfta.item(item, have)
         if hit is None:
@@ -618,7 +693,7 @@ class TjelvarAgent(conversation.ConversationEntity):
         except (HomeAssistantError, KeyError, ValueError):
             _LOGGER.debug("Ingen dygnsprognos från %s", st.entity_id)
         cur = {"condition": st.state, "temperature": st.attributes.get("temperature"), "wind_speed": st.attributes.get("wind_speed"), "wind_unit": st.attributes.get("wind_speed_unit")}
-        return replies.weather(asp, day, cur, fc)
+        return replies.weather(asp, None if day == "today" and not fc else day, cur, fc)
 
 
 _WHY = {"area_mapping_not_configured": "Dammsugaren vet inte var rummen är än. Koppla rummen i dammsugarens inställningar i Home Assistant",
@@ -639,9 +714,49 @@ def _area_of(hass: HomeAssistant, dev) -> str | None:
     return inherit(hass, dev) if inherit else dev.area_id
 
 
+def _same(ops: list[Op]) -> list:
+    """Vad som skulle hända, oavsett hur det tolkades fram."""
+    return [(o.act, tuple(sorted(o.ids)), o.problem, tuple(sorted((k, str(v)) for k, v in o.args.items() if not k.startswith("_")))) for o in ops]
+
+
+def _battery(home: Home, text: str, devices) -> int | None:
+    """Batterinivån hos apparaten som nämns. "Uppgiften finns inte" får inte sägas om en givare som finns."""
+    if not re.search(r"batteri|hur laddad|laddningsnivå", text, re.I) or not (said := syfta.device_in(text, devices)):
+        return None
+    for i, c in enumerate(home.cands):
+        e = home.by_id[c.refs[0]] if c.kind == "entity" else None
+        if e and e.domain == "sensor" and e.dclass == "battery" and syfta.device_in(said, {c.words[0]}) and not re.search(r"mål|gräns|target|limit", e.name, re.I):
+            return i
+    return None
+
+
+def _of_kind(home: Home, text: str, domain: str, frame: Frame) -> Frame | None:
+    """"Är mediespelaren igång?" och "stäng av fläkten" ska handla om en spelare och en fläkt, i rummet som nämns om något nämns."""
+    noun = next(w for w in syfta.words(text) if w in syfta.KINDS)
+    if any(c.kind != "entity" for c in (home.cands[i] for i in frame.targets)) or any(home.by_id[r].domain == domain or noun[:4] in home.by_id[r].name.lower() for i in frame.targets for r in home.cands[i].refs):
+        return None
+    said = f" {' '.join(name_words(text))} "
+    room = [i for i, c in enumerate(home.cands) if c.kind == "area" and any(f" {' '.join(name_words(n))} " in said for n in (c.refs[0], area_definite(c.refs[0]), area_definite(swedish(c.refs[0]))))]
+    names = {home.cands[i].refs[0] for i in room}
+    hit = [i for i, c in enumerate(home.cands) if c.kind == "entity" and home.by_id[c.refs[0]].domain == domain and (not names or c.area in names)]
+    if frame.intent != "q":
+        return Frame(frame.intent, hit if len(hit) == 1 else room, slots={"d": domain}) if any(e.domain == domain for e in home.entities) else None
+    return Frame("q", hit) if len(hit) == 1 else Frame("which", room, slots={"d": domain, "st": "on"}) if hit else None
+
+
+def _chosen(home: Home, ids, text: str) -> tuple[str, ...]:
+    """Vilken av de uppräknade som svaret pekar ut, vid namn eller rum."""
+    said = f" {' '.join(name_words(re.sub(r'^(?:den|det|jag menar|menar) ', '', text.strip().lower())))} "
+    es = [home.by_id[i] for i in ids]
+    full = [e.id for e in es if any(f" {' '.join(name_words(n))} " in said for n in (e.name, replies.title(e)))]
+    room = [e.id for e in es if e.area and any(f" {' '.join(name_words(n))} " in said for n in (e.area, area_definite(e.area)))]
+    form = [i for i in named(home, re.sub(r"\b(?:den|det|i|på|vid|jag|menar|tack)\b", "", said), tuple({e.domain for e in es})) if i in ids]
+    return next((tuple(x) for x in (full, form, room) if len(x) == 1), ())
+
+
 def _risky(home: Home, op: Op) -> bool:
     """Sådant som släpper in någon i huset kräver ett ja."""
-    if op.act == "unlock":
+    if op.act == "unlock" or op.act == "open" and any(home.by_id[i].domain == "lock" for i in op.ids):
         return True
     return op.act in ("open", "setpos") and any(home.by_id[i].dclass in ("garage", "garage_door", "gate", "door") for i in op.ids)
 
@@ -672,5 +787,5 @@ def _ask(home: Home, op: Op) -> str:
         return f"{v} {replies._lockname(es)}"
     if v.split()[-1] in ("dammsugaren", "musiken", "låt", "låten", "musik", "volymen", "värmen", "ljudet", "ut", "timern"):
         return v
-    tail = replies.names(replies.title(e) for e in es) if op.scope == "entity" else "i hela huset" if op.scope == "home" else replies.where(op.places)
+    tail = replies.names(replies.title(e) for e in es) if op.scope == "entity" or not op.places and op.scope != "home" and 1 <= len(es) <= 3 else "i hela huset" if op.scope == "home" else replies.where(op.places)
     return f"{v} {tail}" + (f" till {replies.num(op.args['v'])} procent" if op.act == "dim" else "")

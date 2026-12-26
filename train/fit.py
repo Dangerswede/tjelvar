@@ -2,6 +2,8 @@
 import glob, json, math, os, pickle, random, sys, time
 import numpy as np, torch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from tjelvar.home import TID
+from tjelvar.schema import FID
 from train.model import Cfg, Tjelvar, asdict, loss_fn
 
 torch.set_num_threads(2)
@@ -24,6 +26,20 @@ def prep(g, f, v, b):
         o += x.size
     T = (torch.from_numpy(g[uq]).long(), torch.from_numpy(f[uq].astype(np.float32)), torch.from_numpy(v[uq]))
     return T, dict(cw=r[0], ca=r[1], u=r[2], ct=torch.from_numpy(b["ct"]).long(), cd=torch.from_numpy(b["cd"]).long(), here=torch.from_numpy(b["here"]).long(), y=torch.from_numpy(b["y"]).long())
+
+
+def grow(old, new):
+    """Vikter från en äldre version: symboler och enhetstyper som tillkommit sist får börja som sin närmaste släkting."""
+    kin = {"fix": FID["d:cover"], "ty.weight": TID["cover"]}
+    out = {}
+    for k, v in new.items():
+        o = old[k].float()
+        if o.shape != v.shape:
+            assert k in kin and o.shape[1:] == v.shape[1:] and len(o) < len(v), k
+            print("växer", k, tuple(o.shape), "->", tuple(v.shape), flush=True)
+            o = torch.cat([o, o[kin[k]][None].repeat(len(v) - len(o), 1)])
+        out[k] = o
+    return out
 
 
 def main():
@@ -49,8 +65,8 @@ def main():
         m.load_state_dict(s["m"]); opt.load_state_dict(s["o"]); ema = s["ema"]; st = s["st"]
         print("återupptar från steg", st, flush=True)
     elif init:
-        s = torch.load(init, weights_only=True)
-        m.load_state_dict(s["ema"]); ema = {k: v.float().clone() for k, v in s["ema"].items()}
+        ema = grow(torch.load(init, weights_only=True)["ema"], m.state_dict())
+        m.load_state_dict(ema); ema = {k: v.clone() for k, v in ema.items()}
     files = sorted(glob.glob(f"{data}/*.pkl"))
     per = len(load(files[0])[3])
     t0, acc, ls, n = time.time(), 0, 0, 0

@@ -12,10 +12,10 @@ Musikrum=Music Room;Hemmakontor=Home Office;Tvättrum=Washroom;Duschrum=Shower R
 Trapphus=Stairs|Stairwell|Stairway;Spelrum=Game Room;Stall=Stable;Lada=Barn;Skafferi=Pantry;Brygga=Dock|Jetty;Vinkällare=Wine Cellar;Stuga=Cottage
 Stora sovrummet=Master Bedroom|Main Bedroom;Lilla sovrummet=Small Bedroom;Övre hallen=Upstairs Hallway|Upper Hall;Nedre hallen=Downstairs Hallway
 Övre badrummet=Upstairs Bathroom;Nedre badrummet=Downstairs Bathroom;Barnens rum=Kids Room;Utomhus=Outside|Outdoors|Outdoor;Ute=Outside|Outdoor;Baksidan=Backyard|Back Yard
-Framsidan=Front Yard|Frontyard;Sovrum 1=Bedroom 1;Sovrum 2=Bedroom 2;Sovrum 3=Bedroom 3""")
-FLOOR = _t("""Övervåning=Upstairs|Second Floor|Upper Floor|Top Floor;Bottenvåning=Ground Floor|Downstairs|Main Floor;Nedervåning=Downstairs|Ground Floor
+Framsidan=Front Yard|Frontyard;Sovrum 1=Bedroom 1;Sovrum 2=Bedroom 2;Sovrum 3=Bedroom 3;Sovrum 4=Bedroom 4""")
+FLOOR = _t("""Övervåning=Upstairs|Second Floor|Upper Floor|Top Floor|Upper;Bottenvåning=Ground Floor|Downstairs|Main Floor|Ground|Main;Nedervåning=Downstairs|Ground Floor|Lower
 Källarplan=Basement Floor;Vindsvåning=Attic Floor;Entréplan=Entrance Floor|Ground Floor;Plan 1=Floor 1;Plan 2=Floor 2;Undervåning=Lower Floor;Källarvåning=Basement Level
-Andra våningen=Second Floor;Första våningen=First Floor""")
+Andra våningen=Second Floor|Second|2nd Floor;Första våningen=First Floor|First|1st Floor""")
 THING = _t("""lampa=Lamp|Light;taklampa=Ceiling Light|Ceiling Lamp|Ceiling;golvlampa=Floor Lamp;bordslampa=Table Lamp;skrivbordslampa=Desk Lamp|Desk Light;sänglampa=Bedside Lamp|Bed Lamp|Bedside Light
 nattlampa=Night Light|Night Lamp|Nightlight;läslampa=Reading Lamp|Reading Light;fönsterlampa=Window Lamp|Window Light;vägglampa=Wall Lamp|Wall Light;hörnlampa=Corner Lamp;spotlight=Spotlight|Spot
 ledlist=LED Strip|Light Strip;ljusslinga=String Lights|Fairy Lights;ljuskrona=Chandelier;bänkbelysning=Counter Light|Counter Lights|Counter;takbelysning=Ceiling Lights;garderobslampa=Wardrobe Light|Closet Light
@@ -43,7 +43,10 @@ högtalare=Speaker|Speakers;radio=Radio;termometer=Thermometer;temperatur=Temper
 robotdammsugare=Robot Vacuum|Vacuum Robot;mopprobot=Mop Robot;laddning=Charging;räckvidd=Range;laddningsnivå=Charge Level|Battery Level;batterinivå=Battery Level;laddkabel=Charging Cable;fönstren=Windows;dörrar=Doors;motorhuv=Hood
 bagagelucka=Trunk;baklucka=Tailgate;körsträcka=Odometer;laddningseffekt=Charging Power;städtid=Cleaning Time;tvn=TV
 filmkväll=Movie Night;god=Good;morgon=Morning;natt=Night;kväll=Evening;nattläge=Night Mode;middag=Dinner;läsa=Reading;fest=Party;borta=Away;semester=Vacation;natt=Night;vakna=Wake Up;bio=Cinema;fokus=Focus;gäster=Guests;städning=Cleaning
-inköpslista=Shopping List|Groceries;handlingslista=Shopping List|Grocery List;shoppinglista=Shopping List;att göra=To-do|To Do|Todo List;packlista=Packing List;städlista=Cleaning List;önskelista=Wish List;matlista=Food List;veckohandling=Weekly Shopping""")
+kontakt=Plug|Smart Plug|Outlet;stickkontakt=Outlet|Plug;garageportsöppnare=Garage Door Opener;smart=Smart;smarta=Smart;stor=Big|Large;stort=Big|Large;liten=Small|Little;litet=Small|Little;ny=New;nytt=New;gammal=Old;gammalt=Old;vit=White;vitt=White;svart=Black;rund=Round;runt=Round;trådlös=Wireless;trådlöst=Wireless;bärbar=Portable;bärbart=Portable
+främre=Front;bakre=Rear|Back;extra=Extra|Spare;röd=Red;rött=Red;ventil=Valve;vattenventil=Water Valve;huvudventil=Main Valve|Main Water Valve;bevattningsventil=Irrigation Valve|Sprinkler Valve;trädgårdsventil=Garden Valve;utekran=Outdoor Faucet|Outdoor Tap
+sprinkler=Sprinkler|Sprinklers;vattenkran=Faucet|Tap;droppbevattning=Drip Irrigation;vattenspridarventil=Sprinkler Valve;lampor=Lights;personliga=Personal;uppgifter=Tasks;hushållssysslor=Chores|Household Chores;sysslor=Chores;arbete=Work;jobb=Work;mina=My;matvaror=Groceries
+böcker=Books;presenter=Gifts;filmer=Movies;skola=School;renovering=Renovation;trädgårdsarbete=Yard Work|Garden Work;helgen=Weekend;resan=Trip;familjen=Family;inköpslista=Shopping List|Groceries;handlingslista=Shopping List|Grocery List;shoppinglista=Shopping List;att göra=To-do|To Do|Todo List;packlista=Packing List;städlista=Cleaning List;önskelista=Wish List;matlista=Food List;veckohandling=Weekly Shopping""")
 
 
 class Translator:

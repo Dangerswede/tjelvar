@@ -26,7 +26,8 @@ SPAN_KEYS = "n i q msg cmd miss".split()          # följs av första och sista 
 FIXED = (["<pad>", "<bos>", "<eos>", "<sep>", "same", "home", "x", "k", "half"] + INTENTS
          + [f"d:{d}" for d in DOMAINS] + [f"dc:{d}" for d in DCLASSES] + [f"st:{d}" for d in STATES]
          + [f"c:{d}" for d in COLORS] + [f"k:{d}" for d in KELVIN] + [f"day:{d}" for d in DAYS]
-         + [f"asp:{d}" for d in ASPECTS] + [f"#{c}" for c in CONSTS] + [f"<{k}>" for k in NUM_KEYS + SPAN_KEYS])
+         + [f"asp:{d}" for d in ASPECTS] + [f"#{c}" for c in CONSTS] + [f"<{k}>" for k in NUM_KEYS + SPAN_KEYS]
+         + ["d:valve"])                                   # nytt läggs sist: då går det att träna vidare från äldre vikter
 FID = {t: i for i, t in enumerate(FIXED)}
 V = len(FIXED)
 PAD, BOS, EOS, SEP = 0, 1, 2, 3

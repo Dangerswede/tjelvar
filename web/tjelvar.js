@@ -173,7 +173,11 @@ const T = (() => {
         const z = this.rms("dn", y), lf = matmulT(this.lin("qf", z, 1), 1, W.fix, V, D), lc = matmulT(this.lin("qc", z, 1), 1, this.ck, C, D), lw = matmulT(this.lin("qw", z, 1), 1, wk, U, D), lg = new F(V + C + U);
         for (let i = 0; i < V; i++) lg[i] = lf[i] * k[0] * 4; for (let i = 0; i < C; i++) lg[V + i] = lc[i] * k[1]; for (let i = 0; i < U; i++) lg[V + C + i] = lw[i] * k[2];
         let mx = -1e30; for (const v of lg) if (v > mx) mx = v; let s = 0; for (const v of lg) s += Math.exp(v - mx);
-        let b = -1; for (const i of gr.allowed()) if (b < 0 || lg[i] > lg[b]) b = i; const pr = Math.exp(lg[b] - mx) / s;
+        let b = -1; for (const i of gr.allowed()) if (b < 0 || lg[i] > lg[b]) b = i; let pr = Math.exp(lg[b] - mx) / s;
+        if (ids.length === 1 && this.sch.fixed[ids[0]] === "q" && (b === this.id["<eos>"] || (b >= V && b < V + C))) {   // två givare för samma sak räknas ihop
+          let m = 0, e = V; for (let i = V; i < V + C; i++) { m += Math.exp(lg[i] - mx) / s; if (lg[i] > lg[e]) e = i; }
+          if (m > Math.exp(lg[this.id["<eos>"]] - mx) / s) { b = e; pr = Math.max(m, Math.exp(lg[b] - mx) / s); }
+        }
         pmin = Math.min(pmin, pr); t = b; ids.push(t); trace.push({ id: t, p: pr }); if (t === this.id["<eos>"]) break; gr.push(t);
       }
       return { frames: this.decode(ids, C, toks, text), pmin, toks, trace: trace.map(q => ({ ...q, label: q.id < V ? this.sch.fixed[q.id] : q.id < V + C ? "→ " + this.home.cands[q.id - V].label : "„" + toks[q.id - V - C].text + "”" })) };

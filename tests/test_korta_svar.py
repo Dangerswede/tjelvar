@@ -99,7 +99,7 @@ async def test_genom_rostkedjan(tal, tmp_path, monkeypatch):
     from homeassistant.components import stt, tts
     from homeassistant.components.assist_pipeline import PipelineEventType as P, async_pipeline_from_audio_stream, async_update_pipeline
     from homeassistant.components.assist_pipeline.pipeline import AudioSettings, async_create_default_pipeline
-    from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, MockPlatform, mock_config_flow, mock_integration, mock_platform
+    from conftest import KLAR, MockConfigEntry, MockModule, MockPlatform, mock_config_flow, mock_integration, mock_platform
     from homeassistant.config_entries import ConfigFlow
     hass, by, say, tala = tal
     monkeypatch.setattr(tts, "_init_tts_cache_dir", lambda hass, d: str(tmp_path))
@@ -124,7 +124,7 @@ async def test_genom_rostkedjan(tal, tmp_path, monkeypatch):
 
     async def setup(hass, entry):
         await hass.config_entries.async_forward_entry_setups(entry, ["stt", "tts"])
-        return True
+        return KLAR
     mock_integration(hass, MockModule("mockrost", async_setup_entry=setup))
     for d, x in (("stt", Oron()), ("tts", Rost())):
         async def add(hass, entry, async_add, x=x):

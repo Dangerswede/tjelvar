@@ -56,6 +56,56 @@ def ellipsis(text: str, before: str, subj: str | None, devices) -> str | None:
     return out if out != before else None
 
 
+_FRAGA = re.compile(r"(?:(?:säg mig|tala om(?: för mig)?|berätta(?: för mig)?|kan du (?:säga|berätta|kolla)(?: för mig)?|kolla|vet du|(?:jag )?undrar|du|hej|hallå|och|men|okej|ok|eh|öh|alltså|förresten|snälla)\b[\s,]*(?:om\b\s*)?)*"
+                    r"(?:(?:är|e)(?! du\b| det (?:ok|okej|möjligt|snällt|någon chans)\b)|var(?! så| snäll| vänlig| gullig)|vad(?! sägs| (?:\w+ )?\w+ det? (?:är|e)\b)|(?:i )?(?:vilken|vilket|vilka)|vem|vems|varför|när(?= (?:är|blir|ringer|slutar|går|kommer)\b)|hur(?! vore)|har(?! du (?:lust|möjlighet|tid|vägarna))|"
+                    r"finns|står|lyser|spelar|spelas|brinner|regnar|snöar|blåser|laddar|klipper|håller|går(?! det? (?:bra )?att)|städar|värmer|sitter|ringer|rör|larmar|läcker|skiner|vattnas|rinner|blir|kommer|ska(?= (?:det|jag|vi)\b))\b", re.I)
+_GOR = r"(?:tän[dn]|släck|sätt|stäng|öppna|starta|slå|lås|höj|sänk|väck|ställ|dra|dammsug|städa|spela|påminn|kör|vattna|dimra|aktivera|skruva|pausa|stoppa|ring)(?:er|ar|a|s|)?"
+_TID = re.compile(r"\b(?:klockan|kl) (?:halv |kvart (?:i|över) |\w+ (?:i|över) )?(?:\d|ett\b|två|tre|fyr|fem|sex|sju|ått|nio|tio|elva|tolv)|\bvarje (?:dag|kväll|morgon|natt|helg|\w+dag)\b|\bvid (?:sol(?:ned|upp)gång|midnatt)|"
+                  r"\bimorgon\b|\bi morgon\b|\b(?:om|ifall|när|så fort|så länge|såvida)\b(?! du (?:ändå|vill|kan|är snäll)| vi sover)(?:\s\w+){1,4}?\s(?:är|blir|kommer|går|gått|ringer|regnar|sjunker|stiger|öppnas|stängs|lämnar|sover|börjar|visar|överstiger|understiger)\b|"
+                  r"\b(?:om|ifall|när) (?:det )?(?:regnar|snöar|blåser|mörknar|ljusnar)\b", re.I)
+
+
+def question(text: str) -> bool:
+    """En fråga om läget. "Är tvn på?" men inte "är du snäll och släcker", "kan du tända" eller "vad sägs om lite musik"."""
+    text = re.sub(r"\b(?:eh|öh|ehm|äh|typ|liksom|alltså)\b\s*", "", text, flags=re.I)
+    return bool(_FRAGA.match(text.strip())) and not re.search(r"\b(?:är|vara?) (?:du )?(?:så )?(?:snäll|gullig|vänlig)\b", text, re.I)
+
+
+def bare(text: str) -> str | None:
+    """"Släck lamporna": det vanligaste av allt får inte bero på vad lamporna råkar heta."""
+    m = re.fullmatch(r"(?:(?:kan|skulle) du (?:kunna )?|snälla |du |hej )*(tänd|tända|släck|släcka) (?:lamporna|lampan|ljuset|belysningen|lyset)(?: här| här inne| i rummet)?(?:,? tack| nu| igen| snälla)*[\s.!?]*", text.strip(), re.I)
+    return None if not m else "on" if m[1].lower().startswith("tänd") else "off"
+
+
+def calendar(text: str) -> bool:
+    """Frågor om kalendern kan Tjelvar inte svara på. Då får inte en lista läsas upp i stället."""
+    return bool(re.search(r"\bkalender", text, re.I))
+
+
+KINDS = {"mediespelaren": "media_player", "högtalaren": "media_player", "högtalarna": "media_player", "uttaget": "switch", "kontakten": "switch", "fläkten": "fan", "termostaten": "climate", "ventilen": "valve", "låset": "lock"}
+
+
+def kind(text: str) -> str | None:
+    """Slaget av sak som frågan gäller, när bara det nämns: "är mediespelaren igång"."""
+    return next((KINDS[w] for w in words(text) if w in KINDS), None)
+
+
+def later(text: str) -> bool:
+    """Något som ska ske vid ett klockslag eller på ett villkor: "släck klockan tio", "starta fläkten om det är varmt"."""
+    text = re.sub(r"\b(?:eh|öh|ehm|äh|typ|liksom|alltså)\b\s*", "", text, flags=re.I)
+    return bool(_TID.search(text) and re.search(rf"\b{_GOR}\b", text, re.I))
+
+
+def both(text: str) -> bool:
+    """Svar på "Vilken menar du?" som betyder allihop."""
+    return bool(re.fullmatch(r"(?:ja,? )?(?:alla|allihop|allihopa|samtliga|båda|bägge|varenda en)(?: (?:två|tre|fyra|dörrarna|lamporna|tack|av dem))*[\s.!]*", text.strip(), re.I))
+
+
+def everything(text: str) -> bool:
+    """Sades det att alla ska med?"""
+    return bool(re.search(r"\b(?:all[at]?|samtliga|båda|bägge|varenda|överallt|hela|varje|dörrarna|låsen|huset)\b", text, re.I))
+
+
 def rings(text: str) -> bool:
     """'ringer det på dörren', men inte 'ring mamma'."""
     return bool(re.search(r"\bringer\b.*(?:\bpå[?.! ]*$|\bdörr)|\b(?:dörr|ring)klock\w*\b.*\bringer\b|\bringer\b.*\bringklock", text, re.I))
@@ -63,6 +113,15 @@ def rings(text: str) -> bool:
 
 def motion(text: str) -> bool:
     return bool(re.search(r"\brörelser?\b", text, re.I))
+
+
+def plain(text: str) -> str:
+    """Artigheter och tillägg som inte ändrar betydelsen: "säg mig, är lampan tänd? svara ja eller nej"."""
+    t = re.sub(r"[\s,.!?]+(?:svara|säg|svar)(?: bara| endast| kort| med)* ja eller nej[\s.!?]*$", "", text.strip(), flags=re.I)
+    t = re.sub(r"(?<=\w)-(?=list(?:a|an|orna)\b)", " ", t)                       # "min att göra-lista"
+    t = re.sub(r"\bhalvera (ljus\w*|belysning\w*|lampor\w*|lampan|volym\w*|ljud\w*)(.*?)(?=[\s,]*(?:tack)?[\s.!?]*$)", r"sänk \1\2 till hälften", t, count=1, flags=re.I)
+    t = re.sub(r"^(?:säg mig|tala om för mig|kan du säga mig)[\s,:]+(?=\S)", "", t, flags=re.I)
+    return re.sub(r"[\s,]+(?:är du snäll|om du är snäll|är du gullig|om du vill|om du kan)[\s.!?]*$", "", t, flags=re.I) or text
 
 
 def here(text: str) -> str:

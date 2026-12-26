@@ -13,4 +13,4 @@ for k, v in s["ema"].items():
         out[k] = v.astype(np.float32 if mode == "f32" or v.size < 5000 else np.float16)
 np.savez_compressed(dst, **out)
 import os
-print(dst, round(os.path.getsize(dst) / 1e6, 1), "MB, steg", s["st"])
+print(dst, round(os.path.getsize(dst) / 1e6, 1), "MB, steg", s.get("st", "-"))

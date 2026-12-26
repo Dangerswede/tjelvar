@@ -6,26 +6,16 @@ import re
 from datetime import datetime
 
 from .home import Entity, Home, Op, is_bell
-from .morph import _BARE, area_definite, definite, in_area as _in_area
+from .morph import _BARE, _ROOMS, area_definite, definite, in_area as _in_area
 
 _LAMP = ("lampa", "belysning", "list", "slinga", "krona", "spotlight", "pendel", "plafond", "stjärna", "lykta", "spot", "armatur", "fläkt",
-         "brytare", "uttag", "persienn", "gardin", "markis", "port", "dörr", "fönster", "maskin", "pump", "sugare", "bänk", "bord", "hylla", "lista")
+         "brytare", "uttag", "persienn", "gardin", "markis", "port", "dörr", "fönster", "maskin", "pump", "sugare", "bänk", "bord", "hylla", "lista",
+         "lås", "högtalare", "termostat", "ventil", "kran", "spridare", "bevattning", "element", "radiator", "klippare", "kokare", "bryggare", "värmare")
+_FRAMFOR = {"smart": "smarta", "smarta": "smarta", "stor": "stora", "stort": "stora", "stora": "stora", "liten": "lilla", "litet": "lilla", "lilla": "lilla", "vit": "vita", "vitt": "vita", "svart": "svarta", "ny": "nya", "nytt": "nya",
+            "gammal": "gamla", "gammalt": "gamla", "rund": "runda", "främre": "främre", "bakre": "bakre", "övre": "övre", "nedre": "nedre"}
 _N = ["inga", "en", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio", "tio", "elva", "tolv"]
 _DAY = ["måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag", "söndag"]
 _MON = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"]
-
-
-# Rum med engelska namn får svenska svar: "i köket", inte "i kitchen"
-_ROOMS = {a.strip(): b.strip() for a, b in (x.split("=") for x in """attic=Vind; back yard=Baksidan; backyard=Baksidan; balcony=Balkong; barn=Lada; basement=Källare; bathroom=Badrum; bedroom=Sovrum; bedroom 1=Sovrum 1; bedroom 2=Sovrum 2; bedroom 3=Sovrum 3; boiler room=Pannrum;
-cabin=Gäststuga; cellar=Källare; children's room=Barnrum; cinema=Mediarum; closet=Klädkammare; common room=Allrum; conservatory=Uterum; corridor=Korridor; cottage=Stuga; deck=Altan; dining area=Matrum; dining
-room=Matsal; dock=Brygga; downstairs bathroom=Nedre badrummet; downstairs hallway=Nedre hallen; entrance=Entré; entry=Entré; family room=Allrum; front hall=Entré; front yard=Framsidan; frontyard=Framsidan;
-furnace room=Pannrum; game room=Spelrum; garden=Trädgård; greenhouse=Växthus; guest bathroom=Gästtoalett; guest house=Gäststuga; guest room=Gästrum; guest toilet=Gästtoalett; guestroom=Gästrum; hallway=Hall;
-hobby room=Hobbyrum; home gym=Gym; home office=Hemmakontor; jetty=Brygga; kids room=Barnrum; kitchen=Kök; laundry=Tvättstuga; laundry room=Tvättstuga; library=Bibliotek; living room=Vardagsrum;
-livingroom=Vardagsrum; lounge=Vardagsrum; main bedroom=Stora sovrummet; master bedroom=Stora sovrummet; media room=Mediarum; music room=Musikrum; nursery=Barnrum; office=Kontor; outdoor=Ute; outdoors=Ute;
-outside=Ute; pantry=Skafferi; patio=Uteplats; play room=Lekrum; playroom=Lekrum; porch=Veranda; sauna=Bastu; server room=Serverrum; shed=Förråd; shower=Duschrum; shower room=Duschrum; small bedroom=Lilla
-sovrummet; stable=Stall; stairs=Trapphus; stairway=Trapphus; stairwell=Trapphus; storage=Förråd; storage room=Förråd; study=Arbetsrum; sunroom=Uterum; tech room=Teknikrum; terrace=Terrass; toilet=Toalett; upper
-hall=Övre hallen; upstairs bathroom=Övre badrummet; upstairs hallway=Övre hallen; utility room=Teknikrum; walk-in closet=Klädkammare; washroom=Tvättrum; wc=Toalett; wine cellar=Vinkällare; workshop=Verkstad;
-yard=Trädgård""".replace("\n", " ").split(";"))}
 
 
 def in_area(a: str) -> str:
@@ -50,6 +40,9 @@ def title(e: Entity) -> str:
     """Enhetens namn som det låter i en mening: 'Golvlampa' -> 'golvlampan', 'Olles säng' -> 'Olles säng'."""
     n = re.sub(r"\s*(\([^)]*\)|\[[^\]]*\])", "", e.name).replace("_", " ").replace("  ", " ").strip()
     p = n.split()
+    if len(p) == 2 and (f := _FRAMFOR.get(p[0].lower())) and p[1].lower().endswith(_LAMP) and p[1][1:].islower():       # "Smart lås" -> "det smarta låset"
+        d = definite(p[1])
+        return f"{'det' if d[-1] == 't' else 'den'} {f} {d}"
     if len(p) > 1 and p[-1].lower() == "lampa" and e.domain == "light" and not p[0].lower().endswith("s"):
         n = " ".join(p[:-1])
         p = p[:-1]
@@ -88,7 +81,7 @@ _COL = {"white": "vit", "red": "röd", "green": "grön", "blue": "blå", "yellow
 _PL = {"vit": "vita", "röd": "röda", "grön": "gröna", "blå": "blå", "gul": "gula", "brun": "bruna"}
 _KIND = {"light": ("lampa", "lampor"), "fan": ("fläkt", "fläktar"), "cover": ("solskydd", "solskydd"), "media_player": ("spelare", "spelare"), "switch": ("brytare", "brytare"),
          "lock": ("dörr", "dörrar"), "climate": ("termostat", "termostater"), "window": ("fönster", "fönster"), "door": ("dörr", "dörrar"),
-         "opening": ("öppning", "öppningar"), "motion": ("rörelsesensor", "rörelsesensorer"), "blind": ("persienn", "persienner"), "curtain": ("gardin", "gardiner"), "person": ("person", "personer")}
+         "valve": ("ventil", "ventiler"), "opening": ("öppning", "öppningar"), "motion": ("rörelsesensor", "rörelsesensorer"), "blind": ("persienn", "persienner"), "curtain": ("gardin", "gardiner"), "person": ("person", "personer")}
 
 
 def done(home: Home, op: Op) -> str:
@@ -105,10 +98,10 @@ def done(home: Home, op: Op) -> str:
     if a in ("on", "off"):
         if es and all(e.domain in ("scene", "script", "automation") for e in es):
             return f"Kör {names(e.name.strip() for e in es)}"
-        w = ("tänt", "släckt") if lit else ("satt på", "stängt av")
+        w = ("tänt", "släckt") if lit else ("öppnat", "stängt") if es and all(e.domain in ("cover", "valve") for e in es) else ("satt på", "stängt av")
         if ent:
             return f"Jag har {w[a == 'off']} {one}{ut}"
-        what = "" if lit else {"fan": " fläktarna", "media_player": " musiken", "switch": " uttagen", "all": " allt"}.get(op.args.get("_d"), "")
+        what = "" if lit else {"fan": " fläktarna", "media_player": " musiken", "switch": " uttagen", "climate": " värmen", "valve": " vattnet", "all": " allt"}.get(op.args.get("_d"), "")
         return f"Jag har {w[a == 'off']}{what}{pl}{ut}"
     tgt = one if ent else f"ljuset{pl}"
     if a == "dim":

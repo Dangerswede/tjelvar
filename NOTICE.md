@@ -17,6 +17,7 @@
 | [spaCy sv_core_news_md, floret-vektorer](https://github.com/explosion/spacy-models) | CC0 för vektorerna | Ordvektorer: `train/floret_q.npz` och i vikterna |
 | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) | CC BY-SA 4.0 | Urval av vanliga ord |
 | [Home Assistant intents](https://github.com/home-assistant/intents) | CC BY 4.0 | Enbart mätning, ingår inte i repot |
+| [home-assistant-datasets](https://github.com/allenporter/home-assistant-datasets) och [home-assistant-synthetic-home](https://github.com/allenporter/home-assistant-synthetic-home) | Apache 2.0 respektive MIT | Enbart mätning, ingår inte i repot |
 | UD Swedish LinES och PUD | CC BY-NC-SA, CC BY-SA | Enbart mätning, ingår inte i repot |
 
 Böjningsreglerna är inlärda ur UniMorph och omarbetade. Vikterna är tränade på genererade meningar tillsammans med meningar ur Talbanken och Europarl.

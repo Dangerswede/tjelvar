@@ -42,6 +42,7 @@ class Result:
     p: float                        # sannolikhet för hela tolkningen
     pmin: float                     # osäkraste enskilda valet
     ids: list[int] = field(default_factory=list)
+    next_best: tuple[list[int], float] | None = None        # början av den näst troligaste tolkningen, och hur trolig den är
 
 
 class Tjelvar:
@@ -132,7 +133,8 @@ class Tjelvar:
         self.devices = {w for w, v in grp.items() if len(v) >= 3 and sum(v) >= 2 and phonetic(w) not in rooms}
 
     # -- tolkning
-    def parse(self, text: str, here: str | None = None) -> Result:
+    def parse(self, text: str, here: str | None = None, start: list[int] | None = None) -> Result:
+        """start = symboler som redan är bestämda, för att följa en annan tolkning än den troligaste."""
         toks = tokenize(text)[:39]
         if not toks:
             return Result(text, [Frame("unknown")], 1.0, 1.0)
@@ -153,7 +155,7 @@ class Tjelvar:
         gr = Grammar(C, len(toks), [i for i, t in enumerate(toks) if t.num is not None])
         cache = [None] * L
         k = np.exp(self.w["tau"]) / math.sqrt(self.cfg["d"])
-        ids, lp, pmin, t = [], 0.0, 1.0, BOS
+        ids, lp, pmin, t, alt = [], 0.0, 1.0, BOS, None
         for step in range(48):
             y = self.w["fix"][t] if t < V else self.cin[t - V] if t < V + C else win[t - V - C]
             y = y[None]
@@ -173,6 +175,15 @@ class Tjelvar:
             ok = np.array(gr.allowed())
             t = int(ok[np.argmax(lg[ok])])
             q = float(pr[t])
+            if start and step < len(start):
+                t, q = start[step], 1.0
+            elif ids == [FID["q"]] and (t == EOS or V <= t < V + C):          # finns uppgiften? räkna ihop allt som kan vara den (två givare för samma batteri), inte var för sig
+                m = float(pr[V:V + C].sum())
+                if m > pr[EOS]:
+                    t, q = V + int(np.argmax(lg[V:V + C])), max(m, q)
+            if q < pmin:
+                j = int(ok[np.argmax(np.where(ok == t, -np.inf, lg[ok]))])
+                alt = ([*ids, j], float(pr[j]))
             lp += math.log(max(q, 1e-9))
             pmin = min(pmin, q)
             ids.append(t)
@@ -185,7 +196,7 @@ class Tjelvar:
                 fr[0].targets = []                            # uppgiften finns inte: säg det
             else:
                 pmin = min(pmin, 0.3)                         # fråga innan något händer
-        return Result(text, fr, math.exp(lp), pmin, ids)
+        return Result(text, fr, math.exp(lp), pmin, ids, alt)
 
     def _wrong_device(self, fr, toks) -> bool:
         """Sanningskontroll: nämns en apparat ("volvon") men pekaren hamnade på en annan ("Kia Lås")?"""

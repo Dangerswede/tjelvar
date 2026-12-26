@@ -19,11 +19,15 @@ jobs:
         with:
           category: integration
   tester:
+    strategy:
+      fail-fast: false
+      matrix:
+        paket: [pytest-homeassistant-custom-component, pytest-homeassistant]       # äldre och nyare Home Assistant
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: pip install pytest-homeassistant-custom-component && python tests/krav.py | xargs pip install
+      - run: pip install ${{ matrix.paket }} numpy && python tests/krav.py | xargs pip install
       - run: pytest -q

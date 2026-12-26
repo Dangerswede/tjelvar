@@ -43,7 +43,7 @@ LIGHT_BRAND = ["Hue Go", "Hue Iris", "Hue Bloom", "Tradfri bulb", "Hue color lam
                "LED Ring", "Floor lamp", "Ceiling light", "Kitchen ceiling", "Desk lamp", "Bedside lamp", "Innr bulb", "Elgato Key Light",
                "Lightstrip", "Aqara T1", "Shelly dimmer", "Plejd dimmer", "Nattljus", "Myset", "Månen", "Solen", "Svampen", "Flamingon",
                "Eiffeltornet", "Regnbågen", "Globen", "Kaktusen", "Fyren"]
-SWITCHES = S("""kaffebryggare motorvärmare julgran vattenkokare element luftfuktare avfuktare cirkulationspump poolpump fontän
+SWITCHES = S("""kontakt kontakt stickkontakt kaffebryggare motorvärmare julgran vattenkokare element luftfuktare avfuktare cirkulationspump poolpump fontän
 router server skrivare dammsugare stereo förstärkare subwoofer projektor brödrost mikrovågsugn ugn torktumlare handdukstork värmekabel
 elfilt luftrenare akvariepump bevattning vattenspridare laddstation billaddare vattenpump eluttag vägguttag grenuttag
 terrassvärmare infravärme robotgräsklippare hönslucka staketaggregat larm siren nattläge gästläge semesterläge barnlås frånluft
@@ -51,7 +51,7 @@ espressomaskin kaffemaskin våffeljärn strykjärn värmefläkt byggfläkt dator
 vinkyl kylskåp frys elcykelladdare båtladdare hoppborg jacuzzi badtunna bubbelpool spabad snökanon""")
 FANS = S("fläkt takfläkt golvfläkt bordsfläkt köksfläkt badrumsfläkt frånluftsfläkt luftrenare ventilation")
 COVERS = [("persienn", "blind"), ("rullgardin", "shade"), ("gardin", "curtain"), ("markis", "awning"), ("jalusi", "shutter"),
-          ("garageport", "garage"), ("grind", "gate"), ("takfönster", "window"), ("rullgardin", "blind"), ("plisségardin", "blind"),
+          ("garageport", "garage"), ("garageportsöppnare", "garage"), ("grind", "gate"), ("takfönster", "window"), ("rullgardin", "blind"), ("plisségardin", "blind"),
           ("mörkläggningsgardin", "curtain"), ("port", "garage"), ("fönster", "window"), ("dörr", "door"), ("lamellgardin", "curtain")]
 SPEAKER_BRAND = ["Sonos One", "Sonos Beam", "Sonos Era 100", "HomePod", "Google Nest Mini", "Nest Hub", "Sonos", "Bose", "Marshall", "Echo Dot",
                  "Denon", "Yamaha", "Chromecast", "Apple TV", "Stereon", "Bubblan", "Burken", "Dosan", "Lådan", "Kuben", "Trumman", "Muttern",
@@ -93,9 +93,12 @@ hackade tomater;hela tomater;passerade tomater;rökt skinka;riven ost;torkad fru
 ITEMS = [a.strip() for a in ITEMS.replace("\n", "").split(";")]
 QTY = ["två paket", "ett paket", "en liter", "2 liter", "ett kilo", "en burk", "tre burkar", "lite", "mer", "en påse", "några", "två", "sex", "ett dussin",
        "en flaska", "500 gram", "fyra", "massor av", "ekologisk", "extra", "en ask", "ett nät", "halvkilo", "mera", "ny"]
-LISTS = ["Att fixa", "Att köpa", "Att handla", "Att packa", "Att ta med", "Handla", "Köpa", "Fixa", "Sommarstugan", "Projekt", "Inköpslista", "Handlingslista", "Shoppinglista", "Att göra", "Todo", "Packlista", "ICA", "Matlista", "Städlista", "Önskelista", "Veckohandling", "Shopping list", "Jullista"]
+LISTS = ["Att fixa", "Att köpa", "Att handla", "Att packa", "Att ta med", "Handla", "Köpa", "Fixa", "Sommarstugan", "Projekt", "Inköpslista", "Handlingslista", "Shoppinglista", "Att göra", "Todo", "Packlista", "ICA", "Matlista", "Städlista", "Önskelista", "Veckohandling", "Shopping list", "Jullista", "Personliga uppgifter", "Hushållssysslor", "Sysslor", "Arbete", "Jobb", "Mina uppgifter",
+         "Matvaror", "Böcker", "Presenter", "Filmer", "Skola", "Renovering", "Trädgårdsarbete", "Helgen", "Resan", "Familjen", "Bokönskemål", "Semesterplaner", "Reservdelar", "Städschema", "Läxor", "Bygget", "Båten"]
 TASKS = ["ring tandläkaren", "betala hyran", "boka däckbyte", "vattna blommorna", "klipp gräset", "köp present till mamma", "byt lakan", "rensa förrådet",
          "lämna paketet", "beställa ved", "tvätta bilen", "maila skolan", "hämta kemtvätten", "måla staketet", "rensa hängrännorna", "sota skorstenen"]
+TASKS += ["dammsug hallen", "skriv rapporten", "ring mormor", "beställ glasögon", "boka tvättid", "läs kapitel tre", "vika tvätten", "gå ut med soporna", "laga cykeln", "skicka fakturan", "förnya passet", "byt glödlampa i hallen",
+          "köp en ny lampa", "tvätta", "diska", "städa garderoben", "boka frisör", "öva piano", "plugga matte", "slänga kartonger", "ringa försäkringsbolaget", "plantera om orkidén"]
 TNAMES = S("""pizza pasta ägg potatis ugn tvätt te kaffe ris bröd deg kaka bulle kyckling lax gröt soppa korv vila träning plugg läxa meditation grill
 bastu yoga lunch rast paus disk tårta gratäng lasagne fisk kött tandborstning skärmtid pannkaka""")
 MESSAGES = ["maten är klar", "vi åker om fem minuter", "middagen är serverad", "det är dags att gå och lägga sig", "någon står vid dörren", "jag är snart hemma",

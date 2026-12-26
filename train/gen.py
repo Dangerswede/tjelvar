@@ -3,7 +3,7 @@ till ord överlever brus, omkastningar och talnormalisering."""
 import json, random, re, glob, os, sys
 from collections import defaultdict
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from tjelvar.home import Entity, Home
+from tjelvar.home import Entity, Home, is_water
 from tjelvar.morph import area_definite, compound, definite, definite_plural, genitive, in_area, join, plural
 from tjelvar.schema import CONSTS, FID, V
 from tjelvar.text import name_words, tokenize
@@ -105,6 +105,15 @@ def cap(s):
     return s[:1].upper() + s[1:]
 
 
+ADJN = [(("smart", "smart", "smarta"), 6), (("stor", "stort", "stora"), 3), (("liten", "litet", "lilla"), 3), (("ny", "nytt", "nya"), 1), (("gammal", "gammalt", "gamla"), 1), (("vit", "vitt", "vita"), .7), (("svart", "svart", "svarta"), .7),
+        (("rund", "runt", "runda"), .5), (("trådlös", "trådlöst", "trådlösa"), .5), (("bärbar", "bärbart", "bärbara"), .7), (("främre", "främre", "främre"), 1), (("bakre", "bakre", "bakre"), 1), (("extra", "extra", "extra"), .4), (("röd", "rött", "röda"), .3)]
+# saker som brukar heta efter vad de är: "Sovrumsfläkt", "Smart lås"
+KINDS = [(("lampa", "light", ""), 5), (("fläkt", "fan", ""), 2.5), (("högtalare", "media_player", "speaker"), 2.5), (("tv", "media_player", "tv"), 1), (("gardin", "cover", "curtain"), 2.5), (("persienn", "cover", "blind"), 1.5), (("rullgardin", "cover", "shade"), 1.5),
+         (("garageport", "cover", "garage"), .8), (("markis", "cover", "awning"), .5), (("termostat", "climate", ""), 2), (("element", "climate", ""), .8), (("lås", "lock", ""), 2.5), (("dörrlås", "lock", ""), 1.2), (("dammsugare", "vacuum", ""), .8), (("ventil", "valve", ""), 1),
+         (("belysning", "light", ""), 1), (("bordslampa", "light", ""), .8), (("golvlampa", "light", ""), .8), (("stereo", "media_player", ""), .3), (("luftrenare", "fan", ""), .5), (("kaffebryggare", "switch", ""), .4), (("vattenkokare", "switch", ""), .3)]
+OUTSIDE = {"Trädgård", "Utomhus", "Ute", "Utanför", "Baksidan", "Framsidan", "Uteplats", "Altan", "Terrass", "Växthus", "Balkong", "Pool", "Garage", "Veranda", "Innergård", "Tomt", "Uppfart"}
+
+
 # ------------------------------------------------------------------------------------------- hem
 class H:
     """Ett hem plus hur varje sak kan nämnas i tal."""
@@ -113,8 +122,11 @@ class H:
         self.ents, self.m, self.dev, self.nodev, self.numbered = [], defaultdict(list), [], [], {}
         size = size or W([("s", 3), ("m", 4), ("l", 3)])
         na = {"s": random.randint(1, 6), "m": random.randint(4, 12), "l": random.randint(8, 20)}[size]
-        self.en = EN[0] = P(.2)
+        self.en = EN[0] = P(.28)
         areas = random.sample([a for a in AREAS if a in EN_AREA] if self.en else AREAS, min(na, len(AREAS)))
+        if P(.14):                                         # flera rum av samma sort
+            g = c([["Sovrum 1", "Sovrum 2"], ["Sovrum 1", "Sovrum 2", "Sovrum 3"], ["Sovrum 1", "Sovrum 2", "Sovrum 3", "Sovrum 4"], ["Sovrum", "Stora sovrummet"], ["Stora sovrummet", "Lilla sovrummet"], ["Övre badrummet", "Nedre badrummet"], ["Övre hallen", "Nedre hallen"]] + ([["Barnrum 1", "Barnrum 2"], ["Badrum 1", "Badrum 2"], ["Kontor 1", "Kontor 2"]] if not self.en else []))
+            areas = [a for a in areas if not any(w in a.lower() for w in ("sovrum", "badrum", "hall", "barnrum", "kontor") if any(w in x.lower() for x in g))] + g
         for _ in range(random.randint(0, max(1, na // 3)) if not self.en else 0):
             areas.append(cap(compound(noun())) + "rum" if P(.75) else f"{genitive(c(PEOPLE))} rum")
         for a in areas[:]:
@@ -183,6 +195,20 @@ class H:
             self.thermostat(c(al) if P(.8) else None)
         if P(.1):
             self.valve(c(al))
+        if P(.25):
+            self.water(al)
+        for a in al:
+            if P(.16):
+                self.adj_dev(a)
+            if P(.16):
+                self.comp_dev(a)
+        if P(.35):                                         # batteriet i ett lås, en ventil eller en givare
+            pool = [i for i, e in enumerate(self.ents) if e.domain in ("lock", "valve", "climate", "cover", "binary_sensor") and self.m.get(i) and "kupé" not in e.name.lower()]
+            for i in random.sample(pool, min(len(pool), random.randint(1, 3))):
+                e, T = self.ents[i], [t for t in self.m[i] if not t.startswith("@")]
+                j = self.add(f"{e.name} {c(['Batteri', 'Batterinivå', 'Batteri'])}", "sensor", e.area, "battery")
+                t = c(T) + (f" {in_area(e.area)}" if e.area and P(.4) and e.area.lower() not in e.name.lower() else "")
+                self.dev.append(("batteri", [(j, [f"hur mycket batteri har {t}", f"är batteriet i {t} lågt", f"hur mycket batteri är det kvar i {t}", f"vad har {t} för batterinivå", f"behöver {t} nytt batteri", f"är batteriet lågt i {t}", f"batterinivån i {t}"])]))
         if P(.6):
             for s in random.sample(SCENES, random.randint(1, 5)):
                 self.named(s, "scene", None)
@@ -309,7 +335,9 @@ class H:
                     i = self.add(f"{nm} {j}" + (" Lampa" if P(.1) else ""), "light", area)
                     self.m[i] += [f"{b} {j}", f"{definite(b)} {j}", f"{b} nummer {j}", f"{b} {num_words(j)}", f"{definite(b)} {num_words(j)}"]
                     self.numbered.setdefault((b, area), []).append((i, j))
-                    self.m[i] += [f"@pl {definite_plural(b)}", f"@pl {plural(b)}"] + ([f"@pl båda {definite_plural(b)}"] * 2 if nn == 2 else [f"@pl alla {definite_plural(b)}"])
+                    if b != "lampa":                              # "lamporna" är alltid rummets lampor, även när några heter Lampa 1 och Lampa 2
+                        self.m[i] += [f"@pl {definite_plural(b)}", f"@pl {plural(b)}"]
+                    self.m[i] += ([f"@pl båda {definite_plural(b)}"] * 2 if nn == 2 else [f"@pl alla {definite_plural(b)}"])
                 return
             i = self.add(nm + (" Lampa" if P(.05) and "lampa" not in nm.lower() else ""), "light", area)
             self.m[i] += [definite(b)] * 1 + [nm.lower(), b]
@@ -390,6 +418,47 @@ class H:
         i = self.add(self.style(b, area), "valve", area)
         self.m[i] += [definite(b), b]
 
+    def adj_dev(self, area):
+        """'Smart gardin' -> 'den smarta gardinen'. Ibland två av samma sort, så att ordet framför avgör."""
+        b, dom, dc = W(KINDS)
+        ett = definite(b)[-1:] == "t"
+        for (ob, nt, df), _ in random.sample(ADJN, 2) if P(.4) else [(W(ADJN), 0)]:
+            nm = f"{cap(nt if ett else ob)} {b if P(.75) else b.upper() if b == 'tv' else cap(b)}"
+            if any(e.name.lower().startswith(nm.lower()) for e in self.ents):
+                continue
+            i = self.add(nm + (f" {area.lower()}" if P(.2) else ""), dom, area, dc)
+            d = definite(b)
+            self.m[i] += [f"{'det' if ett else 'den'} {df} {d}"] * 3 + [f"{df} {d}"] * 2 + [nm.lower()] + ([d] if b not in ("lampa", "belysning") else [])
+
+    def comp_dev(self, area):
+        """'Sovrumsfläkt' -> 'sovrumsfläkten', 'fläkten i sovrummet'. 'Utomhushögtalare' -> 'utomhushögtalarna'."""
+        b, dom, dc = W(KINDS)
+        w = area.split()[-1]
+        if not w.isalpha() or (area.split()[0].lower() in _HOS):
+            return
+        if self.en or P(.25):
+            nm, j = f"{area} {b}", join(compound(w), b)
+        else:
+            j = join(compound(w), b)
+            nm = cap(j)
+        if any(e.name.lower() == nm.lower() for e in self.ents):
+            return
+        i = self.add(nm, dom, area, dc)
+        if b == "högtalare" and area in ("Utomhus", "Ute"):
+            self.m[i] += ["utehögtalarna", "högtalarna ute", "utehögtalaren"]
+        self.m[i] += [definite(j)] * 3 + [definite_plural(j)] * 2 + [j] + ([definite(b)] * 2 if b not in ("lampa", "belysning") else [])
+
+    def water(self, al):
+        """Ventiler och bevattning."""
+        ute = [a for a in al if a in OUTSIDE]
+        for k in range(W([(1, 5), (2, 2.5), (3, 1)])):
+            a = None if P(.2) else c(ute) if ute and P(.8) else c(al)
+            sw = P(.25)
+            b = c(["bevattning", "vattenspridare", "sprinkler", "droppbevattning"]) if sw else c(["ventil", "ventil", "vattenventil", "huvudventil", "bevattningsventil", "trädgårdsventil", "vattenspridarventil", "utekran", "vattenkran", "sprinkler", "bevattning"])
+            i = self.add(self.style(b, a) if P(.7) else cap(b), "switch" if sw else "valve", a, "" if sw or P(.4) else "water")
+            d = definite(b)
+            self.m[i] += [d, d, b] + ([definite_plural(b)] if b == "vattenspridare" else []) + ([f"ventilen {in_area(a)}"] if a and "ventil" in b else []) + (["ventilen"] if "ventil" in b else [])
+
     def speaker(self, area):
         k = random.random()
         nm = area if k < .5 else (pseudo() if P(.4) else c(SPEAKER_BRAND)) if k < .85 else self.style(c(["högtalare", "stereo", "radio"]), area)
@@ -469,12 +538,16 @@ class H:
     def vacs(self, al, n):
         b = c(["dammsugare", "robotdammsugare", "dammsugare"])
         pl = [(f, (f"på {f.lower() if f[-1].isdigit() or f.endswith('en') else definite(f)}"), next((r for r in v[1]), None)) for f, v in self.floors.items()] if P(.6) else []
+        if len(pl) < 2 and not self.floors and P(.4):        # döpta efter våning, fast hemmet inte har några våningar inlagda
+            pl = [(f, f"på {definite(f)}", c(al) if P(.7) else None) for f in c([["Övervåning", "Nedervåning"], ["Övervåning", "Bottenvåning"], ["Övervåning", "Nedervåning", "Källarvåning"]])]
         pl = pl if len(pl) > 1 else [(a, in_area(a), a) for a in al]
         for a, inn, room in random.sample(pl, min(n, len(pl))):
             own = P(.7)
-            i = self.add(W([(f"{cap(b)} {a.lower()}", 5), (f"{a} {b}", 1.5), (f"{cap(definite(b))} {a.lower()}", 1)]) if own else c(VAC), "vacuum", room)
+            i = self.add(W([(f"{cap(b)} {a.lower()}", 5), (f"{a} {b}", 1.5), (f"{cap(definite(b))} {a.lower()}", 1), (f"{c(['Roborock', 'Roomba', 'Dreame', 'Xiaomi', pseudo()])} {a.lower()}", 2)]) if own else c(VAC), "vacuum", room)
             if own or a == room:
                 self.m[i] += [f"{definite(b)} {inn}", f"{definite(b)} {inn}", f"dammsugaren {inn}", f"roboten {inn}"]
+                if own and a not in self.areas and a not in self.floors:
+                    self.dev.append(("vac", [(i, [f"!vac_start dammsug {definite(a)}", f"!vac_start <dammsug> {inn}", f"!vac_start <städa> {definite(a)}"])]))
             self.m[i] += [self.ents[i].name.lower()]
 
     def mower(self, area):
@@ -503,6 +576,15 @@ class H:
         if w.startswith("att ") and w != "att göra":
             self.m[i] += [w, w + " listan", w + " listan"]
             return
+        if w.endswith(("uppgifter", "sysslor", "läxor", "presenter", "böcker", "filmer", "planer", "varor")):
+            b = w.replace("mina ", "")
+            self.m[i] += [f"bland mina {b}", f"bland {b}", f"bland mina {b}", f"mina {b}"]
+        if not w.endswith("lista") and P(.6):
+            self.m[i] += c([[f"listan {w}"], [f"listan {w}", f"min {w} lista"], [f"min lista {w}", f"listan som heter {w}"], [f"{w} listan", f"min {w} lista"], [f"{w} listan", w]])
+            if w != "att göra" and P(.7):
+                return
+        elif w.endswith("lista") and P(.4):
+            self.m[i] += [f"min {w}", f"vår {w}"]
         d = {"att göra": "att göra listan", "todo": "todo listan", "ica": "ica listan", "veckohandling": "veckohandlingen"}.get(w, definite(w) if w.endswith("lista") else w)
         self.m[i] += [d, d, w]
 
@@ -724,7 +806,7 @@ class G:
 
     def place(self, prep=True):
         """Rum, flera rum eller våning -> (text, etikett)."""
-        if self.h.floors and P(.13):
+        if self.h.floors and P(.18):
             f = c(list(self.h.floors))
             return self.inn(f) if prep else self.df(f), [("C", self.h.fcand[f])]
         a, l = self.area()
@@ -787,7 +869,59 @@ class G:
         w = num_words if P(.5) else str
         return c([f"{b} {w(a)} och {w(d)}", f"{b} {w(a)} och {w(d)}", f"{b} {w(a)} och {b} {w(d)}", f"{definite_plural(b)} {w(a)} och {w(d)}"]), [("C", self.h.cand[i]), ("C", self.h.cand[j])]
 
+    def which(self, w, l):
+        """"Termostaten" kan vara en viss enhet eller bara ett slag. I samma läge alltid samma svar: en enda (i rummet) pekas ut, annars bara slaget."""
+        n = self.h.index.get(w)
+        if not n:
+            return l
+        at = lambda a: [x for x in n if self.h.home.cands[x].area == a]
+        if l:
+            a = self.h.home.cands[l[0][1]] if len(l) == 1 and isinstance(l[0], tuple) else None
+            one = at(a.refs[0]) if a and a.kind == "area" else []
+            return [("C", one[0])] if len(one) == 1 else None
+        one = list(n) if len(n) == 1 else at(self.here) if self.here else []
+        return [("C", one[0])] if len(one) == 1 else []
+
+    def fan1(self, l):
+        """"Fläkten": den som heter så, annars den enda som finns (i rummet)."""
+        L = self.which("fläkten", l)
+        if L is None or L and L != l:
+            return L
+        f = [x for x in self.h.e if x.domain == "fan"]
+        a = self.h.home.cands[l[0][1]] if len(l) == 1 else None
+        near = [x for x in f if x.area == (a.refs[0] if a and a.kind == "area" else self.here if not l else None)]
+        one = f if len(f) == 1 and not l else near
+        return [("C", self.h.cand[self.h.e.index(one[0])])] if len(one) == 1 else l
+
+    def alike(self):
+        """'Alla sovrum', 'sovrumslamporna på övervåningen': flera rum av samma sort."""
+        g = defaultdict(list)
+        for a in self.h.real:
+            m = re.search(r"(sovrum|badrum|barnrum|hall|kontor)(?:met|en|et)?(?: \d+)?$", a.lower())
+            if m:
+                g[m[1]].append(a)
+        g = [(k, v) for k, v in g.items() if len(v) > 1]
+        if not g:
+            return None
+        k, v = c(g)
+        fl = ""
+        if self.h.floors and P(.5):
+            f = c(list(self.h.floors))
+            inne = [a for a in v if a in self.h.floors[f][1]]
+            if inne:
+                v, fl = inne, " " + self.inn(f)
+        d = {"hall": "hallarna", "kontor": "kontoren"}.get(k, k + "men")
+        pl = "hallar" if k == "hall" else k
+        i = in_area(cap(k)).split()[0]
+        h = compound(k)
+        t = c([f"alla lampor {i} {d}", f"lamporna {i} {d}", f"{i} alla {pl}", f"{i} {d}", f"ljuset {i} {d}", f"ljuset {i} alla {pl}", join(h, "lamporna"), "alla " + join(h, "lampor"), join(h, "belysningen"), f"alla {pl}", f"lamporna {i} alla {pl}"])
+        if t in self.h.index:
+            return None
+        return t + fl, [("C", self.h.acand[a]) for a in v] + ["d:light"]
+
     def light_target(self, ent=.5, home_ok=True):
+        if P(.25) and (e := self.alike()):
+            return e
         if self.h.numbered and P(.06) and (e := self.pair()):
             return e
         if P(ent):
@@ -835,10 +969,15 @@ class G:
             want = (lambda e: e.dclass == "tv") if doms == ["media_player"] and P(.85) else None
             if doms == ["fan"] and P(.4) or not (e := self.ent(doms, want)):
                 if any(x.domain == "fan" for x in self.h.e):
-                    t, l = self.place() if P(.7) else c([("", []), ("här", []), ("", []), ("i hela huset", ["home"])])
-                    g = c(["fläkten", "fläktarna", "alla fläktar", "ventilationen"])
-                    if not l and (g in self.h.index or sum(x.domain == "fan" for x in self.h.e) == 1):
-                        g = "fläktarna"
+                    t, l = self.place() if P(.45) else c([("", []), ("här", []), ("", []), ("", []), ("i hela huset", ["home"])])
+                    g = "fläkten" if not l and P(.6) else c(["fläkten", "fläktarna", "alla fläktar", "ventilationen"])
+                    if g == "fläkten" and l != ["home"]:
+                        if (l := self.fan1(l)) is None:
+                            return None
+                        if l and self.h.home.cands[l[0][1]].kind == "entity":
+                            return Clause((c(["<starta> {G} {T}", "<slå> på {G} {T}", "<sätt> på {G} {T}"]) if on else c(["<stäng> av {G} {T}", "<slå> av {G} {T}", "<stoppa> {G} {T}"])).format(G=g, T=t), [[i, *l]])
+                    elif self.h.index.get(g):
+                        g = "alla fläktar"
                     return Clause((c(["<starta> {G} {T}", "<slå> på {G} {T}", "<sätt> på {G} {T}"]) if on else c(["<stäng> av {G} {T}", "<slå> av {G} {T}", "<stoppa> {G} {T}"])).format(G=g, T=t), [[i, *l, "d:fan"]])
                 return None
             t, l = e
@@ -895,7 +1034,7 @@ class G:
         if r < .52:
             v = pct()
             n, nl = self.num(v)
-            u = W([(" procent", 7), (" procents styrka", .25), (" procent ljusstyrka", .2), (" procents effekt", .15), (" procent intensitet", .15), (" procents ljus", .1), (" %", 2 if n[3:4].isdigit() or "⟦" in n else 0), ("", 2)])
+            u = W([(" procent", 7), (" procents styrka", .25), (" procent ljusstyrka", .4), (" procents ljusstyrka", .5), (" procents effekt", .15), (" procent intensitet", .15), (" procents ljus", .1), (" %", 2 if n[3:4].isdigit() or "⟦" in n else 0), ("", 2)])
             f = W([("<sätt> {T} på {N}", 3), ("<sätt> {T} till {N}", 3), ("<dimra> {T} till {N}", 5), ("<dimma> {T} till {N}", .6), ("<dra> ner {T} till {N}", 1.2), ("<sänk> {T} till {N}", 1.6), ("<höj> {T} till {N}", 1.6), ("<ställ> {T} på {N}", 1), ("<ändra> {T} till {N}", .8), ("<dimra> ner {T} till {N}", .8),
                    ("{N} på {T}", .3), ("<ställ> in {T} på {N}", .5), ("<sätt> ljusstyrkan på {T} till {N}", .5), ("jag vill ha {T} på {N}", .4), ("<öka> {T} till {N}", .6), ("<minska> {T} till {N}", .6), ("<tänd> {T} på {N}", 1), ("{T} till {N}", .3), ("<kör> {T} på {N}", .3), ("{G} styrka till {N}", .3), ("<ändra> {G} ljusstyrka till {N}", .4), ("<sätt> {G} styrka på {N}", .3), ("<justera> {T} till {N}", .3), ("<skruva> ner {T} till {N}", .4)])
             if "tänd" in f and t.startswith("ljusstyrkan"):
@@ -983,8 +1122,13 @@ class G:
             w, dc = c([("persiennerna", "blind"), ("persiennen", "blind"), ("rullgardinerna", "blind"), ("rullgardinen", "blind"), ("gardinerna", "curtain"), ("gardinen", "curtain"), ("markisen", "awning"), ("markiserna", "awning"),
                        ("garageporten", "garage"), ("garaget", "garage"), ("grinden", "gate"), ("jalusierna", "shutter"), ("fönstren", "window"), ("fönstret", "window"), ("solskydden", "blind"), ("porten", "garage")])
             from tjelvar.home import _COVER_DC
-            if w in self.h.index or not any(x.dclass in _COVER_DC[dc] for x in has):
+            if not any(x.dclass in _COVER_DC[dc] for x in has):
                 return None
+            if w in self.h.index:
+                p, l = self.place() if P(.4) else ("", [])
+                if (l := self.which(w, l)) is None:
+                    return None
+                return self.moved(k, f"{w} {p}".strip(), [*l, *([] if l else [f"dc:{dc}"])])
             garage = dc in ("garage", "gate", "window")
             r = random.random()
             if r < .6 and not garage or dc == "window":
@@ -994,6 +1138,11 @@ class G:
                 t, l = f"alla {w} {c(['', 'i huset', 'i hela huset', 'överallt'])}".strip().replace("na ", " ", 1).replace("na", "", 1) if w.endswith("na") else w, ["home", f"dc:{dc}"]
             else:
                 t, l = w, [f"dc:{dc}"]
+        return self.moved(k, t, l, garage)
+
+    def moved(self, k, t, l, garage=None):
+        """Öppna, stäng, stoppa eller ställ in något som rör sig."""
+        garage = any(x in t for x in ("port", "grind", "dörr", "fönst", "garage")) if garage is None else garage
         if k == "setpos":
             v = c([10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, random.randint(1, 99)])
             n, nl = self.num(v)
@@ -1038,7 +1187,10 @@ class G:
         w = W([("värmen", 5), ("temperaturen", 4), ("termostaten", 1.2), ("inomhustemperaturen", .3), ("värme", .3), ("tempen", .8)])
         t, l = W([(("", []), 5), ((lambda p: (" " + p[0], p[1]))(self.place()), 5)])
         if w in self.h.index:
-            w = "värmen"
+            if (L := self.which(w, l)) is None:
+                w = "värmen"
+            else:
+                l = L
         if P(.12):
             e = self.ent(["climate"], pl=False)
             if e:
@@ -1073,6 +1225,9 @@ class G:
         s = W([("", 4), (" lite", 4), (" lite grann", .5), (" något", .4)])
         f = c(["<höj> {W}{T}{S}", "<dra> upp {W}{T}{S}", "<skruva> upp {W}{T}{S}", "<gör> det{S} varmare{T}", "<öka> {W}{T}{S}", "det är för kallt{T}", "<vrid> upp {W}{T}{S}", "det är lite kallt{T}", "mer värme{T}", "<höj> {W}{S}{T}", "jag fryser{T}"]) if up else \
             c(["<sänk> {W}{T}{S}", "<dra> ner {W}{T}{S}", "<skruva> ner {W}{T}{S}", "<gör> det{S} kallare{T}", "<gör> det{S} svalare{T}", "<minska> {W}{T}{S}", "det är för varmt{T}", "<vrid> ner {W}{T}{S}", "det är lite varmt{T}", "mindre värme{T}", "<sänk> {W}{S}{T}"])
+        if P(.07) and "värme" in w and not self.h.index.get("värmen"):
+            k = "on" if up else "off"
+            return Clause(c(["<sätt> på värmen{T}", "<slå> på värmen{T}", "<starta> värmen{T}", "<sätt> på elementen{T}"] if up else ["<stäng> av värmen{T}", "<slå> av värmen{T}", "<stäng> av elementen{T}", "<stäng> av termostaterna{T}"]).format(T=t), [[k, *l, "d:climate"]])
         z = c([" till natten", " inför natten", " nu på kvällen", " medan vi är borta", " när vi sover", " lite till ikväll"]) if P(.1) and f.startswith("<") else ""
         if up and P(.08):
             f = c(["vi fryser{T}", "det är kallt{T}", "det är iskallt{T}", "jag fryser{T}", "det är svinkallt{T}"])
@@ -1080,6 +1235,12 @@ class G:
 
     def fanspeed(self):
         e = self.ent(["fan"])
+        if P(.3) and any(x.domain == "fan" for x in self.h.e) and (l := self.fan1([])) is not None:
+            e = "fläkten", l or ["d:fan"]
+        elif P(.3) and any(x.domain == "fan" for x in self.h.e):
+            t, l = self.place() if P(.6) else ("", [])
+            if not self.h.index.get("fläktarna"):
+                e = f"fläktarna {t}".strip(), [*l, "d:fan"]
         if not e:
             return None
         n, nl = self.num(c([10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100]))
@@ -1099,6 +1260,11 @@ class G:
             if e:
                 return f" på {e[0]}", e[1]
         t, l = self.place()
+        if P(.12):
+            w = c(["högtalaren", "högtalarna", "högtalaren", "mediespelaren", "stereon"])
+            r = P(.5)
+            if (L := self.which(w, l if r else [])) is not None:
+                return f" {c(['på', 'på', 'i', 'från'])} {w}" + (f" {t}" if r else ""), L
         return " " + t, l
 
     def media(self):
@@ -1177,21 +1343,26 @@ class G:
         if k == "pause":
             return Clause(c(["<pausa> {T}", "<pausa> städningen", "<pausa> {T} en stund"]).format(T=t), [[k, *l]])
         if k == "vac_start":
-            f = c(["<starta> {T}", "<starta> {T}", "<sätt> igång {T}", "<dra> igång {T}", "<kör> {T}", "<kör> {T}", "<kör> igång {T}", "<be> {T} att städa", "<sätt> på {T}", "<slå> på {T}", "<låt> {T} städa", "<skicka> ut {T}", "<be> {T} dammsuga", "dags för {T} att städa", "<starta> {T} nu"])
+            f = c(["<starta> {T}", "<starta> {T}", "<sätt> igång {T}", "<dra> igång {T}", "<kör> {T}", "<kör> {T}", "<kör> igång {T}", "<be> {T} att städa", "<sätt> på {T}", "<slå> på {T}", "<låt> {T} städa", "<skicka> ut {T}", "<be> {T} dammsuga", "dags för {T} att städa", "<starta> {T} nu", "<be> {T} börja dammsuga", "<låt> {T} börja städa", "<starta> städningen med {T}", "<kör> en runda med {T}", "<be> {T} att städa hela huset"])
             if P(.18):
                 f, l = c(["<dammsug>", "<dammsug> överallt", "<dammsug> hela huset", "<börja> dammsuga", "<städa> golven", "<starta> städningen", "<dammsug> huset", "det behöver dammsugas"]).replace("<börja>", "börja"), []
             return Clause(f.format(T=t), [[k, *l]])
         if k == "vac_dock":
-            f = c(["<skicka> hem {T}", "<skicka> {T} till dockan", "<stoppa> {T}", "<stäng> av {T}", "<be> {T} åka hem", "<parkera> {T}", "{T} kan åka hem", "<skicka> tillbaka {T}", "<avbryt> städningen", "<skicka> {T} till laddstationen", "<docka> {T}", "<låt> {T} åka hem", "<be> {T} att åka tillbaka", "<ta> hem {T}", "<sluta> dammsuga", "<skicka> {T} hem"]).replace("<docka>", "docka").replace("<sluta>", "sluta")
+            f = c(["<skicka> hem {T}", "<skicka> {T} till dockan", "<stoppa> {T}", "<stäng> av {T}", "<be> {T} åka hem", "<parkera> {T}", "{T} kan åka hem", "<skicka> tillbaka {T}", "<avbryt> städningen", "<skicka> {T} till laddstationen", "<docka> {T}", "<låt> {T} åka hem", "<be> {T} att åka tillbaka", "<ta> hem {T}", "<sluta> dammsuga", "<skicka> {T} hem", "<skicka> {T} till basen", "<skicka> tillbaka {T} till basen", "<be> {T} åka tillbaka till basen", "<be> {T} att återvända till sin bas", "<låt> {T} åka till laddaren", "<skicka> {T} till laddaren", "<skicka> {T} till sin bas",
+                   "{T} ska åka hem", "<be> {T} gå tillbaka till laddstationen", "<kör> hem {T}", "<kör> tillbaka {T} till dockan", "<be> {T} sluta städa", "{T} åk hem", "{T} åk till basen", "{T} åk tillbaka till basen", "{T} gå hem"]).replace("<docka>", "docka").replace("<sluta>", "sluta")
             return Clause(f.format(T=t), [[k, *(l if "{T}" in f else [])]])
         a, al = self.place()
         d, dl = self.place(False)
+        if self.h.floors and P(.25):
+            fl = c(list(self.h.floors))
+            (a, d), al = (self.inn(fl), self.df(fl)), [("C", self.h.fcand[fl])]
+            dl = al
         if P(.08) and self.here:
             return Clause(c(["<dammsug> här", "<dammsug> här inne", "<städa> här", "<dammsug> i det här rummet", "<moppa> här inne", "<dammsug> golvet här"]), [["vac_area"]])
         if len(vs) > 1:                                 # flera dammsugare: "dammsugaren på övervåningen" är en av dem, inte en plats att städa
             f = c([("<dammsug> {A}", 0), ("<dammsug> {D}", 1), ("<dammsug> {D}", 1), ("<städa> {D}", 1), ("<moppa> {D}", 1)])
             return Clause(f[0].format(A=a, D=d), [["vac_area", *(dl if f[1] else al)]])
-        f = W([(("<dammsug> {A}", 0), 4), (("<dammsug> {D}", 1), 5), (("<städa> {D}", 1), 2.5), (("<be> {T} städa {D}", 1), 1), (("<be> {T} att dammsuga {A}", 0), 1), (("<moppa> {D}", 1), .6), (("<skicka> {T} till {D}", 1), .8), (("<låt> {T} dammsuga {A}", 0), 1), (("kan {T} städa {A}", 0), .7), (("<städa> {A}", 0), 1.2), (("<starta> {T} {A}", 0), 1), (("<slå> på {T} {A}", 0), .5), (("<kör> {T} {A}", 0), .7), (("<sätt> igång {T} {A}", 0), .5), (("det behöver dammsugas {A}", 0), .6), (("kan {T} ta {D}", 1), .3), (("det är smutsigt {A} <dammsug>", 0), .2)])
+        f = W([(("<dammsug> {A}", 0), 4), (("<dammsug> {D}", 1), 5), (("<städa> {D}", 1), 2.5), (("<be> {T} städa {D}", 1), 1), (("<be> {T} att dammsuga {A}", 0), 1), (("<moppa> {D}", 1), .6), (("<skicka> {T} till {D}", 1), .8), (("<låt> {T} dammsuga {A}", 0), 1), (("kan {T} städa {A}", 0), .7), (("<städa> {A}", 0), 1.2), (("<starta> {T} {A}", 0), 2.2), (("<slå> på {T} {A}", 0), 1), (("<kör> {T} {A}", 0), .7), (("<sätt> igång {T} {A}", 0), .5), (("det behöver dammsugas {A}", 0), .6), (("kan {T} ta {D}", 1), .3), (("det är smutsigt {A} <dammsug>", 0), .2)])
         L = (l if "{T}" in f[0] else []) + (dl if f[1] else al)
         return Clause(f[0].format(T=t, A=a, D=d), [["vac_area", *L]])
 
@@ -1205,6 +1376,13 @@ class G:
             t = c(self.h.m[i])
             if len(self.h.index[t]) > 1:
                 return None
+            if t.startswith("bland "):
+                m, ml = self.mark(c(TASKS + [definite(noun()), noun(), f"{noun()} och {noun()}"[:0] or noun()]))
+                if P(.2):
+                    return Clause(f"{c(['vad finns', 'vad har jag', 'finns det något'])} {t}", [["list_show", *l]])
+                return Clause(c(["<lägg> till {I} {L}", "<lägg> {I} {L}", "<lägg> in {I} {L}", "<skriv> upp {I} {L}", "<sätt> upp {I} {L}"]).format(I=m, L=t), [["list_add", *l, "<i>", ml]])
+            if i not in shop and P(.06) and len(ts) - len(shop) == 1:
+                return Clause(c(["vad behöver jag göra", "vad ska jag göra idag", "vilka uppgifter har jag kvar", "vad har jag att göra", "vad har jag kvar att göra", "vilka sysslor är kvar", "vad ska göras idag", "finns det något jag måste göra", "vad står på min lista"]), [["list_show", *l]])
             isshop = i in shop
             if isshop and len(shop) == 1 and P(.25):
                 t = c(["inköpslistan", "handlingslistan", "shoppinglistan", "handelslistan", "inköps listan"])
@@ -1214,7 +1392,7 @@ class G:
             t, isshop = c(["listan", "inköpslistan", "handlingslistan"]) if not ts else "listan", True
         k = W([("list_add", 7), ("list_remove", 1.5), ("list_done", 1.5), ("list_show", 2)])
         if k == "list_show":
-            f = c(["vad står på {L}", "vad finns på {L}", "<läs> upp {L}", "vad har vi på {L}", "vad är det på {L}", "<visa> {L}", "vad ska vi handla", "vad behöver vi köpa", "vad ligger på {L}", "är det något på {L}", "står det {X} på {L}", "finns {X} på {L}", "har vi skrivit upp {X} på {L}", "behöver vi köpa något", "vad saknas på {L}", "berätta vad som står på {L}"])
+            f = c(["vad står på {L}", "vad finns på {L}", "<läs> upp {L}", "vad har vi på {L}", "vad är det på {L}", "<visa> {L}", "vad ska vi handla", "vad behöver vi köpa", "vad ligger på {L}", "är det något på {L}", "står det {X} på {L}", "finns {X} på {L}", "har vi skrivit upp {X} på {L}", "behöver vi köpa något", "vad saknas på {L}", "berätta vad som står på {L}", "hur många saker står på {L}", "hur många saker finns det på {L}", "hur många punkter har jag på {L}", "hur mycket är kvar på {L}", "hur många uppgifter har jag på {L}", "vad har jag på {L}", "är {L} tom", "vad är kvar på {L}"])
             return Clause(f.format(L=t, X=c(ITEMS)), [[k, *(l if "{L}" in f else [])]])
         def item():
             if isshop or P(.3):
@@ -1506,7 +1684,7 @@ class G:
     def weather(self):
         d, dl = W([(("", []), 5), (("idag", ["day:today"]), 2), (("i dag", ["day:today"]), .6), (("imorgon", ["day:tomorrow"]), 3), (("i morgon", ["day:tomorrow"]), 1.5), (("i helgen", ["day:weekend"]), 1.2), (("till helgen", ["day:weekend"]), .4), (("ikväll", ["day:tonight"]), 1), (("i kväll", ["day:tonight"]), .5), (("nu", []), 1), (("just nu", []), .8), (("inatt", ["day:tonight"]), .4), (("på lördag", ["day:weekend"]), 0)])
         fut = dl and dl[0] in ("day:tomorrow", "day:weekend", "day:tonight")
-        a, f = W([((None, ["hur är vädret {D}", "vad är det för väder {D}", "hur blir vädret {D}", "vad blir det för väder {D}", "vädret {D}", "väderprognos {D}", "berätta om vädret {D}", "väderrapport {D}", "vad säger prognosen {D}", "är det fint väder {D}", "blir det fint väder {D}", "hur ser det ut ute {D}", "är det halt ute {D}", "är det halka {D}", "hur är det ute {D}"]), 5),
+        a, f = W([((None, ["hur är vädret {D}", "vad är det för väder {D}", "hur blir vädret {D}", "vad blir det för väder {D}", "vädret {D}", "väderprognos {D}", "berätta om vädret {D}", "väderrapport {D}", "vad säger prognosen {D}", "är det fint väder {D}", "blir det fint väder {D}", "hur ser det ut ute {D}", "är det halt ute {D}", "är det halka {D}", "hur är det ute {D}", "är det soligt eller molnigt {D}", "är det molnigt {D}", "är det klart väder {D}", "är det sol eller regn {D}", "är det mulet {D}", "är det soligt eller mulet ute {D}"]), 5),
                   (("rain", ["regnar det {D}", "blir det regn {D}", "kommer det regna {D}", "ska det regna {D}", "kommer det att regna {D}", "behöver jag paraply {D}", "behövs paraply {D}", "blir det torrt {D}", "ska jag ta med regnkläder {D}", "är det risk för regn {D}", "när slutar det regna {D}"]), 3),
                   (("temp", ["hur varmt blir det {D}", "vad blir det för temperatur {D}", "hur kallt blir det {D}", "blir det kallt {D}", "blir det varmt {D}", "blir det minusgrader {D}", "hur många grader blir det {D}"] if fut else ["hur varmt är det ute {D}", "vad är det för temperatur ute {D}", "hur kallt är det ute {D}", "hur många grader är det ute {D}", "temperaturen ute {D}", "är det kallt ute {D}", "är det varmt ute {D}", "vad är utetemperaturen {D}", "hur varmt är det utomhus {D}", "är det minusgrader ute {D}", "hur kallt är det utomhus {D}", "vad är temperaturen utomhus {D}"]), 5),
                   (("wind", ["blåser det {D}", "hur mycket blåser det {D}", "blir det blåsigt {D}", "hur blåsigt är det {D}", "hur många sekundmeter är det {D}", "är det mycket vind {D}", "kommer det blåsa {D}", "hur starkt blåser det {D}"]), 1.2),
@@ -1591,6 +1769,14 @@ class G:
         if vac:
             m, ml = self.mark(c(["dammsugaren", "robotdammsugaren", "roboten"]))
             return Clause(c(["<starta> {M}", "<sätt> igång {M}", "<kör> {M}"]).format(M=m), [["vac_start" if P(1) else "on", "<miss>", ml]])
+        if self.h.bydom.get("lock") and P(.25):                 # en annan dörr än de som finns: säg det, i stället för att låsa närmaste
+            b = c(["ytterdörr", "altandörr", "förrådsdörr", "källardörr", "balkongdörr", "garagedörr", "entrédörr", "grind", "bakdörr", "sidodörr", "terrassdörr", "bastudörr", "cykelrum"[:0] or "stalldörr"])
+            w = definite(b)
+            if any(b in e.name.lower() or b[:5] in e.name.lower() or join(compound(e.area.split()[-1]), "dörr") == b if e.area else b[:5] in e.name.lower() for e in self.h.e) or w in self.h.index or self.h.tr:
+                return None
+            m, ml = self.mark(w)
+            k = c(["lock", "lock", "unlock"])
+            return Clause(c({"lock": ["<lås> {M}", "<lås> låset på {M}", "<lås> igen {M}"], "unlock": ["<lås> upp {M}", "<lås> upp låset på {M}", "<öppna> låset på {M}"]}[k]).format(M=m), [[k, "<miss>", ml]])
         on = P(.6)
         k = "on" if on else "off"
         if P(.5):
@@ -1674,10 +1860,116 @@ class G:
             up = P(.5)
             f = c(["lite mer", "mer", "ännu mer", "lite högre", "högre", "starkare", "lite starkare", "<höj> lite till", "<höj> {P}", "<höj> {P} lite", "lite till", "<skruva> upp {P}", "ännu lite mer", "<dra> upp {P} lite till", "<höj> mer", "upp lite"]) if up else c(["lite mindre", "mindre", "lite lägre", "lägre", "svagare", "lite svagare", "<sänk> lite till", "<sänk> {P}", "<sänk> {P} lite", "<skruva> ner {P}", "ännu lite mindre", "<dra> ner {P} lite till", "<sänk> mer", "ännu svagare", "ner lite"])
             return Clause(f.format(P=p), [["up" if up else "down", "same"]])
-        t, l = self.place() if P(.65) else (self.ent(["light", "switch", "media_player", "cover"]) or self.place())
+        t, l = self.place() if P(.65) else (self.ent(W([(["light", "switch", "media_player", "cover"], 5), (["lock", "fan", "climate", "valve", "vacuum"], 3)])) or self.place())
         d = area_definite(self.h.home.cands[l[0][1]].refs[0]) if self.h.home.cands[l[0][1]].kind == "area" and len(l) == 1 else t
         f = c(["och {T} också", "och {T}", "{T} också", "samma sak {T}", "och {D} då", "{T} med", "gör samma sak {T}", "och {D} också", "{D} också", "gör likadant {T}", "{T}", "{D}", "samma {T}", "och {T} då", "och {T} med", "även {T}"])
         return Clause(f.format(T=t, D=d), [["repeat", *l]])
+
+    def watering(self):
+        """Ventiler och bevattning. Finns inget sådant ska det sägas."""
+        has = [e for e in self.h.e if is_water(e)]
+        if not has:
+            w = c(["vattnet", "bevattningen", "ventilen", "vattenspridarna", "vattenspridaren", "kranen", "vattenventilen", "sprinklern", "huvudventilen"])
+            if not self.absent([w]) or w in self.h.index:
+                return None
+            m, ml = self.mark(w)
+            k, f = c([("open", ["<öppna> {M}"]), ("close", ["<stäng> {M}"]), ("on", ["<slå> på {M}", "<sätt> på {M}", "<starta> {M}"]), ("off", ["<stäng> av {M}", "<slå> av {M}", "<stäng> av {M}"])])
+            return Clause(c(f).format(M=m), [[k, "<miss>", ml]])
+        r = random.random()
+        e = self.ent(["valve"], pl=False) if P(.7) else self.ent(["switch"], is_water, pl=False)
+        if e and r < .3:
+            k, f = c([("open", ["<öppna> {T}", "<öppna> {T}", "<vrid> upp {T}", "<skruva> upp {T}"]), ("close", ["<stäng> {T}", "<stäng> {T}", "<skruva> igen {T}", "<stäng> igen {T}"]), ("on", ["<slå> på {T}", "<sätt> på {T}", "<vrid> på {T}", "<starta> {T}"]), ("off", ["<stäng> av {T}", "<slå> av {T}", "<vrid> av {T}", "<stoppa> {T}"])])
+            return Clause(c(f).format(T=e[0]), [[k, *e[1]]])
+        if e and r < .4:
+            n, nl = self.num(c([10, 20, 25, 30, 40, 50, 60, 75, 80, 100]))
+            return Clause(c(["<öppna> {T} till {N} procent", "<sätt> {T} på {N} procent", "<ställ> {T} på {N} procent", "<öppna> {T} {N} procent", "<sätt> {T} till {N} procent"]).format(T=e[0], N=n), [["setpos", *e[1], "<v>", nl]])
+        if e and r < .5:
+            return Clause(c(["är {T} öppen", "är {T} stängd", "är {T} på", "är {T} av", "är {T} igång", "är {T} öppen eller stängd", "är {T} på eller av", "har jag stängt {T}", "är {T} avstängd"]).format(T=e[0]), [["q", *e[1]]])
+        w = c(["vattnet", "vattnet", "bevattningen", "ventilen", "ventilerna", "vattenspridarna", "vattenspridaren", "kranen", "sprinklern", "alla ventiler", "vattenventilerna"])
+        t, l = self.place() if P(.5) else ("", [])
+        if self.h.index.get(w) or (w == "ventilen" and l and self.h.index.get(f"ventilen {t}")):
+            w = "vattnet"
+        if w == "alla ventiler" and not l:
+            l = ["home"]
+        L = [*l, "d:valve"]
+        if r < .68:
+            pl = w[-2:] in ("na", "er")
+            k, st, f = c([("which", "open", ["är {W} på {T}", f"är {{W}} {'öppna' if pl else 'öppet' if w == 'vattnet' else 'öppen'} {{T}}", "är {W} igång {T}", "är {W} påslaget {T}" if w == "vattnet" else "är {W} på {T}", "vilka ventiler är öppna {T}", "är någon ventil öppen {T}", "vattnas det {T}", "rinner vattnet {T}"]),
+                          ("all", "closed", ["är {W} av {T}", f"är {{W}} {'stängda' if pl else 'avstängt' if w == 'vattnet' else 'stängd'} {{T}}", "har jag stängt av {W} {T}", "är alla ventiler stängda {T}"])])
+            x = c(f)
+            if "alla ventiler" in x and not l:
+                L = ["d:valve"]
+            return Clause(x.format(W=w, T=t).strip(), [[k, *[y for y in L if y != "home"], f"st:{st}"]])
+        on = P(.5)
+        if r < .84:
+            d = self.df(self.h.home.cands[l[0][1]].refs[0]) if len(l) == 1 and l != ["home"] else None
+            f = (["<starta> bevattningen {T}", "vattna {T}", "börja vattna {T}", "<slå> på vattnet {T}", "<sätt> på vattnet {T}", "<sätt> igång bevattningen {T}", "dags att vattna {T}"] + ([f"vattna {d}"] * 3 if d and d not in ("ute", "utomhus") else ["vattna gräset", "vattna gräsmattan", "vattna rabatterna", "vattna växterna"] if not l else [])
+                 if on else ["<stoppa> bevattningen {T}", "sluta vattna {T}", "<stäng> av vattnet {T}", "<stäng> av bevattningen {T}", "<slå> av vattnet {T}", "<avbryt> bevattningen {T}"])
+            x = c(f)
+            if "bevattningen" in x and self.h.index.get("bevattningen"):
+                x = "<slå> på vattnet {T}" if on else "<stäng> av vattnet {T}"
+            return Clause(x.format(T=t).strip(), [["on" if on else "off", *[y for y in L if y != "home"]]])
+        k, v = c([("open", "<öppna>"), ("close", "<stäng>"), ("on", "<slå> på"), ("off", "<stäng> av"), ("on", "<sätt> på"), ("off", "<slå> av")])
+        return Clause(f"{v} {w} {t}".strip(), [[k, *L]])
+
+    def status(self):
+        """'Är tvn igång, pausad eller stoppad?': frågor om läget, aldrig en åtgärd."""
+        if P(.2):
+            t, l = self.place()
+            if P(.25):
+                t, l = (t, l) if P(.6) else ("", [])
+                return Clause(c(["hur hög är volymen {T}", "vad är volymen {T}", "vilken volym är det {T}", "hur högt är ljudet {T}", "vad är volymen satt till {T}", "hur hög är volymen {T} just nu"]).format(T=t), [["which", *l, "d:media_player", "st:on"]])
+            return Clause(c(["är lampan {T} på eller av", "är det tänt eller släckt {T}", "är lamporna {T} tända eller släckta", "är ljuset {T} på eller av", "lyser det {T} eller är det släckt"]).format(T=t), [["which", *l, "d:light", "st:on"]])
+        dom = W([("light", 5), ("switch", 3), ("media_player", 5), ("lock", 3), ("cover", 3), ("fan", 2.5), ("vacuum", 1.5), ("climate", 2), ("valve", 1), ("lawn_mower", .5), ("binary_sensor", 1.5)])
+        e = self.ent([dom], pl=False)
+        if not e or (dom == "binary_sensor" and "rörelse" in e[0]):
+            return None
+        t, l = e
+        ett = definite(t.split()[-1])[-1:] == "t" and t.split()[-1][-1:] == "t"
+        o = "öppet" if ett else "öppen"
+        f = {"light": ["är {T} på eller av", "är {T} tänd eller släckt", "hur ljus är {T}", "hur starkt lyser {T}", "vilken ljusstyrka har {T}", "är {T} dimrad"], "switch": ["är {T} på eller av", "är {T} på eller avstängd", "är {T} igång eller avstängd"],
+             "media_player": ["är {T} igång, pausad eller stoppad", "är {T} på eller av", "spelar {T} eller är den pausad", "är {T} pausad", "är {T} pausad eller igång", "är {T} avstängd eller på", "är {T} tyst", "spelas det något på {T}", "är musiken på {T} pausad", "vad är volymen på {T}", "hur hög är volymen på {T}", "vilken volym har {T}"],
+             "lock": ["är {T} låst eller olåst", "är {T} låst eller öppen", "är {T} låst nu"], "cover": [f"är {{T}} {o} eller stäng{'t' if ett else 'd'}", "är {T} uppe eller nere", "hur mycket är {T} öppen", "är {T} på väg upp"], "fan": ["är {T} på eller av", "är {T} igång", "är {T} avstängd", "hur fort går {T}"],
+             "vacuum": ["städar {T} eller är den hemma", "är {T} i sin bas", "laddar {T}", "är {T} igång eller hemma", "är {T} pausad"], "climate": ["är {T} på eller av", "värmer {T}", "är {T} igång", "vad är {T} ställd på", "vilken temperatur är {T} inställd på"],
+             "valve": ["är {T} öppen eller stängd", "är {T} öppen"], "lawn_mower": ["klipper {T} eller laddar den", "är {T} pausad"], "binary_sensor": ["är {T} öppet eller stängt" if ett else "är {T} öppen eller stängd"]}[dom]
+        return Clause(c(f * 2 + ["vad är statusen på {T}", "vad har {T} för status", "vilket läge är {T} i", "hur är läget med {T}", "i vilket läge är {T}", "status för {T}"]).format(T=t), [["q", *l]])
+
+    def oclock(self):
+        """'klockan halv åtta', 'klockan sju noll noll'"""
+        h = c(range(1, 13)) if P(.7) else random.randint(13, 23)
+        n = num_words(h) if P(.6) else str(h)
+        return c([n, n, n, f"halv {n}", f"halv {n}", f"kvart över {n}", f"kvart i {n}", f"{n} {c(['och', ''])} {num_words(c([15, 20, 30, 45]))}".replace("  ", " "), f"tio över {n}", f"fem i halv {n}"])
+
+    def later(self):
+        """Klockslag och villkor kan modellen inte. Då får den inte göra det på en gång."""
+        r = random.random()
+        if r < .25:
+            k = self.oclock()
+            return Clause(c(["väck mig klockan {K}", "väck mig {K}", "ställ alarmet på {K}", "ställ väckarklockan på {K}", "ställ larmet på klockan {K}", "sätt ett alarm klockan {K}", "sätt ett alarm på {K}", "ställ klockan på {K}", "jag måste upp klockan {K}", "väck mig imorgon klockan {K}", "sätt alarmet till {K}", "påminn mig klockan {K}", "påminn mig klockan {K} om mötet",
+                             "väckning klockan {K}", "ring mig klockan {K}", "ställ ett larm klockan {K} imorgon", "vilken tid är alarmet satt på", "stäng av väckarklockan imorgon"]).format(K=k), [["unknown"]])
+        for _ in range(6):
+            x = c([self.onoff, self.onoff, self.onoff, self.brightness, self.climate, self.cover, self.media, self.vacuum, self.locks, self.watering])()
+            if x and x.text.startswith("<") and "⟦" not in x.text and "när" not in x.text and x.labels[0][0] != "unknown":
+                break
+        else:
+            return None
+        cmd = re.sub(r"\s+", " ", x.text).strip()
+        a, d = in_area(c(self.h.real)), c(DAYSW)
+        cond = c(["det är varmare än {N} grader", "det är kallare än {N} grader", "det blir kallare än {N} grader", "temperaturen är över {N}", "temperaturen går under {N} grader", "det är varmt", "det är kallt ute", "det är mörkt ute", "det regnar", "det börjar regna", "det är någon {A}", "det är ingen {A}", "ingen är hemma", "alla har gått", "någon kommer hem",
+                  "dörren är öppen", "fönstret är öppet", "{P} kommer hem", "{P} är borta", "det blir mörkt", "solen går ner", "solen går upp", "tvn är på", "elpriset är lågt", "luftfuktigheten är över {N} procent", "det är natt", "filmen är slut", "alarmet ringer", "det är helg", "jag kommer hem", "jag går hemifrån", "vi har gått", "tvätten är klar"]).format(N=random.randint(3, 80), A=a, P=c(PEOPLE).lower())
+        if r < .62:
+            w = c(["om", "om", "om", "när", "när", "så fort", "ifall", "bara om", "så länge", "endast om"])
+            if P(.35):
+                m = re.match(r"<([^<>]+)>(.*)", cmd)
+                return Clause(c([f"{w} {cond} {conj(cmd, 'imp')}", f"{w} {cond} så {conj(cmd, 'imp')}", f"{w} {cond}, {conj(cmd, 'imp')}", f"{w} {cond} {conj('<' + m[1] + '>', 'pres')} du{m[2]}", f"{w} {cond} ska du {conj(cmd, 'inf')}", f"{w} {cond} kan du {conj(cmd, 'inf')}"]), [["unknown"]])
+            return Clause(f"{conj(cmd, 'imp') if P(.7) else 'kan du ' + conj(cmd, 'inf')} {w} {cond}", [["unknown"]])
+        k = self.oclock()
+        t = c([f"klockan {k}"] * 5 + [f"klockan {k} {z}" for z in ("imorgon", "ikväll", "varje dag", f"på {d}", "imorgon bitti")] + [f"imorgon klockan {k}", f"ikväll klockan {k}", "imorgon", "imorgon bitti", f"på {d}", f"på {d} kväll", "vid solnedgången", "vid solnedgång", "vid soluppgången", "varje kväll", "varje morgon", f"varje {d}", f"varje kväll klockan {k}", f"vid {k} tiden", "vid midnatt", f"till klockan {k}",
+                                                                      f"mellan {num_words(random.randint(5, 9))} och {num_words(random.randint(10, 12))}", "en timme före solnedgången", "efter solnedgången"])
+        if P(.3):
+            m = re.match(r"<([^<>]+)>(.*)", cmd)
+            return Clause(c([f"{t} {conj('<' + m[1] + '>', 'pres')} du{m[2]}", f"{t} ska du {conj(cmd, 'inf')}", f"{t} {conj(cmd, 'imp')}", f"kan du {t} {conj(cmd, 'inf')}"]), [["unknown"]])
+        return Clause(f"{conj(cmd, 'imp') if P(.7) else 'kan du ' + conj(cmd, 'inf')} {t}", [["unknown"]])
 
     def broadcast(self):
         m, ml = self.mark(c(MESSAGES) if P(.75) else c(REAL))
@@ -1690,9 +1982,9 @@ class G:
         return Clause(f.format(T=t, M=m), [["broadcast", *l, "<msg>", ml]])
 
 
-KIND = [("onoff", 25), ("brightness", 12), ("state", 7), ("multi", 2), ("color", 6), ("cover", 5), ("locks", 4), ("climate", 7), ("fanspeed", 1.2), ("media", 13), ("vacuum", 5), ("lists", 7), ("timer", 11), ("query", 25), ("weather", 3), ("clock", 2.2), ("chat", 4.5),
-        ("unknown", 24), ("missing", 4), ("excluding", 3), ("follow", 6), ("broadcast", 1.5)]
-COMB = [("onoff", 30), ("brightness", 9), ("color", 3), ("cover", 4), ("locks", 5), ("climate", 5), ("media", 8), ("vacuum", 5), ("timer", 3), ("lists", 2), ("excluding", 2), ("query", 3)]
+KIND = [("onoff", 25), ("brightness", 12), ("state", 7), ("multi", 2), ("color", 6), ("cover", 5), ("locks", 4), ("climate", 7), ("fanspeed", 1.5), ("media", 13), ("vacuum", 5), ("lists", 8.5), ("timer", 11), ("query", 25), ("weather", 3), ("clock", 2.2), ("chat", 4.5),
+        ("unknown", 24), ("missing", 5), ("excluding", 3), ("follow", 6), ("broadcast", 1.5), ("watering", 2.6), ("status", 3.5), ("later", 5)]
+COMB = [("onoff", 30), ("brightness", 9), ("color", 3), ("cover", 4), ("locks", 5), ("climate", 5), ("media", 8), ("vacuum", 5), ("timer", 3), ("lists", 2), ("excluding", 2), ("query", 3), ("watering", 1.5)]
 _NW1 = ["noll", "ett", "två", "tre", "fyra", "fem", "sex", "sju", "åtta", "nio", "tio", "elva", "tolv", "tretton", "fjorton", "femton", "sexton", "sjutton", "arton", "nitton"]
 _NW10 = ["", "", "tjugo", "trettio", "fyrtio", "femtio", "sextio", "sjuttio", "åttio", "nittio"]
 
@@ -1720,10 +2012,10 @@ def conj(text, form):
     return _VB.sub(lambda m: m[1] if form == "imp" else VERBS.get(m[1], (m[1], m[1]))[0 if form == "inf" else 1], text)
 
 
-PRE_IMP = [("", 60), ("snälla ", 1.5), ("hej ", .6), ("hallå ", .4), ("hörru ", .4), ("du ", .6), ("okej ", .8), ("nu ", .3), ("var snäll och ", 1), ("vänligen ", .3), ("eh ", .6), ("öh ", .4), ("alltså ", .4), ("ja ", .4), ("ok ", .4), ("sen ", .2), ("snälla du ", .2), ("hallå där ", .1), ("jo ", .2), ("ehm ", .3)]
+PRE_IMP = [("", 60), ("snälla ", 1.5), ("hej ", .6), ("hallå ", .4), ("hörru ", .4), ("du ", .6), ("okej ", .8), ("nu ", .3), ("var snäll och ", 1), ("vänligen ", .3), ("eh ", .6), ("öh ", .4), ("alltså ", .4), ("ja ", .4), ("ok ", .4), ("sen ", .2), ("snälla du ", .2), ("hallå där ", .1), ("jo ", .2), ("ehm ", .3), ("hej, ", .3), ("snälla, ", .2)]
 PRE_INF = ["kan du ", "kan du ", "kan du ", "skulle du kunna ", "vill du ", "kan du vara snäll och ", "kan du ba ", "kan du typ ", "du kan du ", "eh kan du ", "jag vill att du ska ", "skulle du vilja ", "kan inte du ", "kan ni ", "går det att ", "hej kan du ", "är du snäll och ", "kan du snabbt ", "jag skulle vilja ", "du får gärna ", "kan du hjälpa mig att ", "du skulle du kunna ", "alltså kan du ", "kan inte du bara ", "du kan ", "man kan ", "vi kan ", "vi ska ", "kan man ", "dags att "]
 PRE_PRES = ["jag vill att du ", "se till att du ", "jag skulle vilja att du ", "det vore bra om du "]
-POST = [("", 78), (" tack", 6), (" snälla", 1.4), (" är du snäll", 1), (" nu", 1.5), (" åt mig", 1), (" för mig", .7), (" va", .3), (" direkt", .4), (" igen", .8), (" är du gullig", .1), (" okej", .3), (" då", .4), (" lite snabbt", .1), (" tack så mycket", .3), (" typ", .2)]
+POST = [("", 78), (" tack", 6), (" snälla", 1.4), (" är du snäll", 1), (" nu", 1.5), (" åt mig", 1), (" för mig", .7), (" va", .3), (" direkt", .4), (" igen", .8), (" är du gullig", .1), (" okej", .3), (" då", .4), (" lite snabbt", .1), (" tack så mycket", .3), (" typ", .2), (", tack", 3), (", snälla", .5), (", är du snäll", .5), (", om du kan", .2)]
 SOFT = ("time", "date", "greet", "thanks", "who", "help", "how", "joke", "night", "morning", "nevermind", "yes", "no", "unknown", "repeat", "q", "which", "all", "count", "measure", "weather", "timer_status")
 
 
@@ -1733,13 +2025,13 @@ def realize(cl, first=True):
     if k in SOFT or "<" not in t:
         if k in ("unknown", "yes", "no", "repeat", "nevermind"):
             return conj(t, "imp")
-        pre = W([("", 85), ("kan du säga ", 1 if k in SOFT and k not in ("greet", "thanks") else 0), ("hallå ", .5), ("du ", 1), ("vet du ", .8 if k in SOFT and k not in ("greet", "thanks", "night") else 0), ("eh ", .5), ("hej ", .5), ("kan du kolla ", .7 if k in ("q", "which", "all", "measure") else 0), ("alltså ", .3), ("jag undrar ", .4 if k in ("q", "measure", "weather") else 0)]) if first else ""
-        return pre + conj(t, "imp") + (W([("", 95), (" tack", 2), (" nu", 1)]) if k not in ("greet", "thanks") else "")
+        pre = W([("", 85), ("kan du säga ", 1 if k in SOFT and k not in ("greet", "thanks") else 0), ("hallå ", .5), ("du ", 1), ("vet du ", .8 if k in SOFT and k not in ("greet", "thanks", "night") else 0), ("eh ", .5), ("hej ", .5), ("kan du kolla ", .7 if k in ("q", "which", "all", "measure") else 0), ("alltså ", .3), ("jag undrar ", .4 if k in ("q", "measure", "weather") else 0), ("säg mig ", 1 if k in ("q", "which", "all", "measure", "weather") else 0), ("säg mig, ", .7 if k in ("q", "which", "all", "measure", "weather") else 0), ("kan du berätta ", .5 if k in ("q", "measure", "weather") else 0)]) if first else ""
+        return pre + conj(t, "imp") + (W([("", 95), (" tack", 2), (" nu", 1), (", tack", 1), (" svara ja eller nej", 1.2 if k in ("q", "which", "all") else 0), (" ja eller nej", .4 if k in ("q", "which", "all") else 0)]) if k not in ("greet", "thanks") else "")
     begins = t.startswith("<")
     if first and begins and P(.035) and not any(isinstance(z, str) and z in ("<q>", "<msg>", "<cmd>", "<i>") for z in cl.labels[-1]):
         if P(.4):
             return c(WHY_PRE) + conj(t, "imp")
-        return (c(["", "", "kan du "]) and conj(t, "imp") if P(.6) else "kan du " + conj(t, "inf")) + c(WHY_K.get(k) or WHY_POST if P(.6) else WHY_POST)
+        return (conj(t, "imp") if P(.6) else "kan du " + conj(t, "inf")) + c(WHY_K.get(k) or WHY_POST if P(.6) else WHY_POST)
     if not begins or P(.72):
         return (W(PRE_IMP) if first else "") + conj(t, "imp") + W(POST)
     if P(.88) or not first:

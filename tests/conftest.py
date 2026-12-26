@@ -5,10 +5,17 @@ sys.path.insert(0, os.path.dirname(__file__))
 from homeassistant.config_entries import ConfigEntryState, ConfigFlow
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, MockPlatform, mock_config_flow, mock_integration, mock_platform
+try:                                                    # så heter testpaketet för nyare Home Assistant
+    from pytest_homeassistant.common import MockConfigEntry, MockModule, MockPlatform, mock_config_flow, mock_integration, mock_platform
+except ImportError:
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, MockModule, MockPlatform, mock_config_flow, mock_integration, mock_platform
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 import mockhome
 import custom_components
 custom_components.__path__ = [os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "custom_components")), *custom_components.__path__]
+
+
+KLAR = True if (MAJOR_VERSION, MINOR_VERSION) < (2026, 12) else None       # inbyggda integrationer får inte längre svara sant
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +38,7 @@ async def hemma(hass):
 
     async def setup(hass, entry):
         await hass.config_entries.async_forward_entry_setups(entry, list(objs))
-        return True
+        return KLAR
     mock_integration(hass, MockModule("mockhome", async_setup_entry=setup))
     for d, es in objs.items():
         async def add(hass, entry, async_add, es=es):

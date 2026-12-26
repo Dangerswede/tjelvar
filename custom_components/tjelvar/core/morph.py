@@ -43,12 +43,19 @@ def definite(w: str) -> str:
     return _apply(w, _RULES["sd"])
 
 
+_PLU = {"fläkt": ("fläktar", "fläktarna"), "ventil": ("ventiler", "ventilerna"), "tv": ("tv", "tv-apparaterna"), "stereo": ("stereor", "stereorna")}
+
+
+def _heir(w: str, n: int) -> str | None:                    # sammansättningar ärver sista ledet: sovrumsfläkt, vattenventil
+    return next((w[:-len(k)] + v[n] for k, v in _PLU.items() if w.endswith(k)), None)
+
+
 def plural(w: str) -> str:
-    return _apply(w.lower(), _RULES["pi"])
+    return _heir(w.lower(), 0) or _apply(w.lower(), _RULES["pi"])
 
 
 def definite_plural(w: str) -> str:
-    return _apply(w.lower(), _RULES["pd"])
+    return _heir(w.lower(), 1) or _apply(w.lower(), _RULES["pd"])
 
 
 def _head(name: str) -> tuple[str, str]:
@@ -114,3 +121,22 @@ def join(prefix: str, head: str) -> str:
     if len(prefix) > 1 and head and prefix[-1] == prefix[-2] == head[0]:
         return prefix + head[1:]
     return prefix + head
+
+
+# Rum med engelska namn får svenska svar: "i köket", inte "i kitchen"
+_ROOMS = {a.strip(): b.strip() for a, b in (x.split("=") for x in """attic=Vind; back yard=Baksidan; backyard=Baksidan; balcony=Balkong; barn=Lada; basement=Källare; bathroom=Badrum; bedroom=Sovrum; bedroom 1=Sovrum 1; bedroom 2=Sovrum 2; bedroom 3=Sovrum 3; boiler room=Pannrum;
+cabin=Gäststuga; cellar=Källare; children's room=Barnrum; cinema=Mediarum; closet=Klädkammare; common room=Allrum; conservatory=Uterum; corridor=Korridor; cottage=Stuga; deck=Altan; dining area=Matrum; dining
+room=Matsal; dock=Brygga; downstairs bathroom=Nedre badrummet; downstairs hallway=Nedre hallen; entrance=Entré; entry=Entré; family room=Allrum; front hall=Entré; front yard=Framsidan; frontyard=Framsidan;
+furnace room=Pannrum; game room=Spelrum; garden=Trädgård; greenhouse=Växthus; guest bathroom=Gästtoalett; guest house=Gäststuga; guest room=Gästrum; guest toilet=Gästtoalett; guestroom=Gästrum; hallway=Hall;
+hobby room=Hobbyrum; home gym=Gym; home office=Hemmakontor; jetty=Brygga; kids room=Barnrum; kitchen=Kök; laundry=Tvättstuga; laundry room=Tvättstuga; library=Bibliotek; living room=Vardagsrum;
+livingroom=Vardagsrum; lounge=Vardagsrum; main bedroom=Stora sovrummet; master bedroom=Stora sovrummet; media room=Mediarum; music room=Musikrum; nursery=Barnrum; office=Kontor; outdoor=Ute; outdoors=Ute;
+outside=Ute; pantry=Skafferi; patio=Uteplats; play room=Lekrum; playroom=Lekrum; porch=Veranda; sauna=Bastu; server room=Serverrum; shed=Förråd; shower=Duschrum; shower room=Duschrum; small bedroom=Lilla
+sovrummet; stable=Stall; stairs=Trapphus; stairway=Trapphus; stairwell=Trapphus; storage=Förråd; storage room=Förråd; study=Arbetsrum; sunroom=Uterum; tech room=Teknikrum; terrace=Terrass; toilet=Toalett; upper
+hall=Övre hallen; upstairs bathroom=Övre badrummet; upstairs hallway=Övre hallen; utility room=Teknikrum; walk-in closet=Klädkammare; washroom=Tvättrum; wc=Toalett; wine cellar=Vinkällare; workshop=Verkstad;
+yard=Trädgård; upstairs=Övervåningen; downstairs=Nedervåningen; ground=Bottenvåningen; ground floor=Bottenvåningen; first=Första våningen; first floor=Första våningen; second=Andra våningen; second floor=Andra våningen;
+third=Tredje våningen; third floor=Tredje våningen; upper floor=Övervåningen; top floor=Översta våningen; lower floor=Nedervåningen; main floor=Bottenvåningen; basement floor=Källarvåningen""".replace("\n", " ").split(";"))}
+
+
+def swedish(area: str) -> str:
+    """'Kitchen' -> 'Kök'. Svenska namn är oförändrade."""
+    return _ROOMS.get(area.lower(), area)

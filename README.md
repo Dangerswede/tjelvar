@@ -4,7 +4,7 @@ Styr Home Assistant på vanlig svenska. En liten modell läser vad som finns i d
 
 *English: a small Swedish-only voice model for Home Assistant (10M parameters, trained from scratch). It runs inside Home Assistant on the CPU and works as a conversation agent for Assist.*
 
-> **Beta.** Bara provad i ett riktigt hem hittills, med Home Assistant 2026.3 och 2026.10 i testerna. Säg till om något blir fel, så blir den bättre.
+> **Beta.** Bara provad i ett riktigt hem hittills, med Home Assistant 2026.3, 2026.10 och 2026.12 i testerna. Säg till om något blir fel, så blir den bättre.
 
 ## Vad du kan säga
 
@@ -15,6 +15,7 @@ Styr Home Assistant på vanlig svenska. En liten modell läser vad som finns i d
 - "hur mycket batteri har Volvon?" och sedan "hur långt kommer den?"
 - "är ytterdörren låst?", "är något fönster öppet?"
 - "starta dammsugaren", "skicka hem gräsklipparen", "fäll ut markisen till hälften"
+- "vattna trädgården", "är tvn igång eller pausad?", "hur hög är volymen?"
 - "lägg till mjölk och ägg på inköpslistan", "ta bort mjölk"
 - "sätt en timer på tio minuter", "spela jazz i köket"
 
@@ -24,12 +25,22 @@ Rummen och prylarna får gärna ha engelska namn. Säger du "tänd i köket" hit
 
 Kräver Home Assistant 2026.3.2 eller senare.
 
-**Med HACS**
+**Home Assistant 2026.11 eller senare: med Marketplace**
+
+Det som förut hette HACS är inbyggt och heter Marketplace.
+
+1. Inställningar → **Marketplace**. Första gången får du godkänna att innehållet kommer från andra än Home Assistant.
+2. Välj **Add from link** (lägg till från länk) och klistra in `https://github.com/Dangerswede/tjelvar`. Första gången kopplar du ett GitHub-konto. Du godkänner på GitHub och skriver inget lösenord i Home Assistant.
+3. Installera Tjelvar. Starta om om Home Assistant ber om det.
+
+Marketplace visas bara för administratörer.
+
+**Äldre Home Assistant: med HACS**
 
 1. HACS → menyn uppe till höger → **Anpassade repon**. Klistra in `https://github.com/Dangerswede/tjelvar` och välj typen Integration.
 2. Installera Tjelvar och starta om Home Assistant.
 
-**Utan HACS:** kopiera mappen `custom_components/tjelvar` till `custom_components` i din `config`-mapp och starta om.
+**För hand:** kopiera mappen `custom_components/tjelvar` till `custom_components` i din `config`-mapp och starta om.
 
 **Sedan**
 
@@ -42,25 +53,42 @@ Pratar du med en högtalare och allt du styr finns i samma rum svarar Tjelvar ba
 
 ## Hur bra är den?
 
-| Mått | Tjelvar | Home Assistants inbyggda svenska tolk |
-|---|---|---|
-| 88 vardagsmeningar i tre påhittade hem, skrivna innan modellen tränades för dem | **95,5 %** | 10,2 % |
-| 75 meningar i tre andra hem, som använts för att hitta fel | 100 % | 25,3 % |
-| Home Assistants egna svenska testmeningar, halvan som inte använts i utvecklingen (402 st) | 88,3 % | 95,3 %* |
-| Nya kommandon i slumpade hem (1 500 st) | 98,5 % | – |
-| Vanliga svenska meningar som av misstag hade ändrat något hemma (1 500 st) | 0,6 % | – |
+209 meningar i 34 hem som andra har hittat på, från [home-assistant-datasets](https://github.com/allenporter/home-assistant-datasets) och Home Assistants egna testmeningar:
 
-Rätt betyder samma åtgärd på samma enheter med samma värden, i alla led av meningen.
-95,5 % är första körningen. Sedan rättades några av felen, och på samma meningar blir det nu 96,6 %.
+| Hemmets namn på rum och prylar | Tjelvar 1.3 | Tjelvar 1.2.2 | Home Assistants inbyggda svenska tolk |
+|---|---|---|---|
+| Svenska | **90,0 %** | 80,9 % | 41,1 % |
+| Engelska | **85,2 %** | 72,7 % | 6,7 % |
+
+Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget annat. Frågan före lås och portar var avstängd. Testet låstes innan version 1.3 skrevs, och siffrorna är från första körningen. Efteråt lades en spärr till mot att styra fel sorts sak. Med den blir det 90,0 och 87,1 %.
+
+**Ta siffrorna med en nypa salt.** Hemmen är andras, men meningarna är översatta till svenska av samma AI som byggde modellen. De är skriven text, inte tal. I ditt hem kan det bli både bättre och sämre.
+
+<details>
+<summary>Fler mätningar</summary>
+
+| Mått | Tjelvar 1.3 | Inbyggd svensk tolk |
+|---|---|---|
+| home-assistant-datasets, assist (95 st, svenska namn) | 84,2 % | 24,2 % |
+| home-assistant-datasets, assist-mini (50 st, svenska namn) | 88,0 % | 28,0 % |
+| home-assistant-datasets, frågor (38 st, varav 13 om kalendrar, som inte stöds) | 57,9 % | 2,6 % |
+| 88 egna meningar i tre påhittade hem | 97,7 % | 10,2 % |
+| Home Assistants egna svenska testmeningar, halvan som inte använts i utvecklingen (402 st) | 90,5 % | 95,3 %* |
+| Vanliga svenska meningar som av misstag hade ändrat något hemma (1 500 st) | 0,5 % | – |
+
+De tre första raderna har använts för att hitta fel, så de siffrorna är för snälla. Där frågar Tjelvar också innan den öppnar lås och portar, och det räknas som fel. Utan de frågorna blir de två första 87,4 och 96,0 %. De egna meningarna gav 95,5 % första gången de kördes, med version 1.2.
+
 *De meningarna är skrivna för just den inbyggda tolken.
 
-**Ta siffrorna med en nypa salt.** Testmeningarna är skrivna av samma AI som byggde modellen, och de är skriven text, inte tal. I ditt hem kan det bli både bättre och sämre.
+</details>
 
 Svarstiden är omkring 10 ms per mening på en serverprocessor. Raspberry Pi och Home Assistant Green är inte provade.
 
 ## Säkerhet
 
 - Lås och portar öppnas bara efter ett ja. Det går att stänga av.
+- Finns det flera lås frågar den vilket du menar. "Lås upp dörren" låser inte upp alla.
+- En fråga ändrar aldrig något: "är musiken pausad?" pausar inte musiken.
 - Är modellen osäker frågar den "Menade du …?" i stället för att gissa.
 - Den kan bara peka på saker som finns i hemmet, så den kan inte hitta på en enhet.
 - Svaren byggs av verkliga tillstånd. Modellen formulerar dem inte själv.
@@ -69,7 +97,8 @@ Svarstiden är omkring 10 ms per mening på en serverprocessor. Raspberry Pi och
 ## Det den inte kan
 
 - Föra samtal eller svara på frågor om världen. Det gör reservagenten.
-- Klockslag, som "tänd klockan sju".
+- Klockslag och villkor, som "tänd klockan sju" eller "starta fläkten om det är varmt". Den säger nej i stället för att göra det på en gång. "Om tio minuter" går bra.
+- Kalendrar och påminnelser.
 - Styra hemlarm.
 - Spela en viss artist eller låt utan en spelare som går att söka i. Det brukar kräva Music Assistant.
 - Städa ett enskilt rum, om inte dammsugarens integration stöder `vacuum.clean_area`.
@@ -110,9 +139,11 @@ Modellen läser en mening i taget. "Den" och "och Kian?" skrivs om med det man n
 ## Utveckla
 
 ```bash
-pip install pytest-homeassistant-custom-component && python tests/krav.py | xargs pip install
+pip install pytest-homeassistant-custom-component numpy && python tests/krav.py | xargs pip install
 pytest -q
 ```
+
+För Home Assistant 2026.11 och senare heter testpaketet `pytest-homeassistant`.
 
 Träna vidare:
 

@@ -1,8 +1,18 @@
 {
- "test": 95.5,
- "ha": 10.2,
- "n": 88,
+ "test": 90.0,
+ "ha": 41.1,
+ "n": 209,
  "sections": [
+  [
+   "34 hem, svenska namn",
+   90.0,
+   41.1
+  ],
+  [
+   "34 hem, engelska namn",
+   85.2,
+   6.7
+  ],
   [
    "Radhus",
    96.9,
@@ -10,35 +20,20 @@
   ],
   [
    "Sommarstuga",
-   89.3,
+   96.4,
    14.3
   ],
   [
-   "Villa med engelska namn",
+   "Villa, engelska namn",
    100,
    0
-  ],
-  [
-   "Lägenhet",
-   100,
-   33.3
-  ],
-  [
-   "Hus på landet",
-   100,
-   23.3
-  ],
-  [
-   "Hem med engelska namn",
-   100,
-   13.3
   ]
  ],
  "params": 10.1,
  "mb": 13.9,
  "ms": 8,
- "ext": 88.3,
+ "ext": 90.5,
  "ext_n": 402,
- "fa": 0.6,
+ "fa": 0.5,
  "fa_n": 1500
 }
