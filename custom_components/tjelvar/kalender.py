@@ -49,6 +49,19 @@ class Bokning:
     start: datetime | date
     end: datetime | date
     name: str | None = None
+    rrule: str = ""                             # FREQ=WEEKLY;BYDAY=TU
+    varje: str = ""                             # "varje tisdag"
+
+
+@dataclass
+class Andring:
+    """En händelse som ska bort eller flyttas."""
+
+    kind: str                                   # bort, flytta
+    sok: Fraga
+    till: str = ""                              # "måndag klockan tio"
+    steg: timedelta | None = None               # "en timme framåt"
+    saker: bool = False                         # kalendern nämns, eller något som bara går att göra med en bokning
 
 
 def _spann(text: str, now: datetime) -> tuple[datetime, datetime, str] | None:
@@ -198,8 +211,10 @@ def boka(text: str, now: datetime) -> Bokning | tid.Nej | None:
         return None
     namn = _namn(t) or (re.sub(r"s$", "", kal["n"].lower()) if kal and kal["n"] and kal["n"].lower() not in ("min", "vår", "den", "personliga") else None)
     t = _I_KAL.sub(" ", t, count=1) if kal else t
-    if tid.varje(t):
-        return tid.Nej("Återkommande händelser får du lägga in i kalendern själv")
+    regel = igen(t)
+    if isinstance(regel, tid.Nej):
+        return regel
+    rrule, ofta, t, forsta = regel or ("", "", t, None)
     langd, slut = timedelta(hours=1), None
     if x := _LANGD.search(t):
         langd = timedelta(minutes=30 if x["hh"] else 90 if x["ett"] else tid.tal(x["m"]) if x["m"] else (tid.tal(x["h"]) or 1) * 60 + (30 if x["x"] else 0))
@@ -214,6 +229,9 @@ def boka(text: str, now: datetime) -> Bokning | tid.Nej | None:
     if (x := tid.dag_ur(t, now)) is None:
         return tid.Nej("Säg en dag i taget")
     n, part, t, vecka = x
+    if rrule:
+        part = part or tid._PART.get((re.search(r"kväll|morgon|eftermiddag|förmiddag", ofta) or [""])[0])
+        n = n if n is not None else forsta(now, cl) if forsta else 0 if cl else 1
     titel = re.sub(r"\s+", " ", t).strip(" ,.-")
     titel = re.sub(r"^(?:in|ett|en|att|om)\s+", "", titel, flags=_FI)
     titel = re.sub(r"\s+(?:på|den|i|till|från|vid)$", "", titel, flags=_FI)
@@ -224,18 +242,148 @@ def boka(text: str, now: datetime) -> Bokning | tid.Nej | None:
     titel = cap(titel)
     if cl is None:
         a = (now + timedelta(days=7 if n == 0 and vecka else n)).date()
-        return Bokning(titel, a, a + timedelta(days=1), namn)
-    a = tid._at(cl, n, part, now, veckodag=vecka)
+        return Bokning(titel, a, a + timedelta(days=1), namn, rrule, ofta)
+    a = tid._at(cl, n, part, now, veckodag=vecka, kvall=7)              # en bokning klockan sju är på kvällen
     b = a + langd
     if slut:
         b = a.replace(hour=slut[0], minute=slut[1])
         while b <= a:
             b += timedelta(hours=12 if not slut[2] else 24)
-    return Bokning(titel, a, b, namn)
+    return Bokning(titel, a, b, namn, rrule, ofta)
+
+
+_BY = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+
+
+def igen(t: str):
+    """"varje tisdag", "varannan fredag", "den första varje månad": regeln, orden, resten av meningen och hur man hittar första dagen."""
+    if re.search(r"\b(?:varje|varannan|vartannat|var\s+\w+)\b.*\b(?:till och med|fram till|tills|gånger|i\s+\w+\s+(?:veckor|månader|år))\b", t, _FI):
+        return tid.Nej("Hur länge något ska återkomma kan jag inte lägga in. Säg det utan slut, så får du ändra i kalendern")
+
+    def nasta(dagar):
+        def f(now, cl):
+            for i in range(8):
+                if (now.weekday() + i) % 7 in dagar and (i or cl and (cl[0] + (0 if cl[2] else 12), cl[1]) > (now.hour, now.minute)):
+                    return i
+        return f
+    if m := re.search(rf"\bvarannan\s+(?P<d>{_DAGORD}|vecka|dag|månad)\b", t, _FI):
+        d = m["d"].lower()
+        r = tid._cut(t, m)
+        if d == "dag":
+            return "FREQ=DAILY;INTERVAL=2", "varannan dag", r, None
+        if d == "månad":
+            return "FREQ=MONTHLY;INTERVAL=2", "varannan månad", r, None
+        if d == "vecka":
+            return "FREQ=WEEKLY;INTERVAL=2", "varannan vecka", r, None
+        i = tid.DAGAR.index(d)
+        return f"FREQ=WEEKLY;INTERVAL=2;BYDAY={_BY[i]}", f"varannan {d}", r, nasta([i])
+    if m := re.search(rf"\bden\s+(?P<n>\d{{1,2}}(?::?[ea])?|{'|'.join(sorted(tid._ORD, key=len, reverse=True))})\s+(?:i\s+)?varje\s+månad\b", t, _FI):
+        w = re.sub(r":?[ea]$", "", m["n"].lower()) if m["n"][0].isdigit() else m["n"].lower()
+        n = int(w) if w.isdigit() else tid._ORD[w]
+
+        def f(now, cl):
+            return next((i for i in range(1, 63) if (now + timedelta(days=i)).day == n), None)
+        return (f"FREQ=MONTHLY;BYMONTHDAY={n}", f"den {n} varje månad", tid._cut(t, m), f) if 1 <= n <= 28 else tid.Nej("Den dagen finns inte i alla månader. Säg en dag mellan den första och den tjugoåttonde")
+    if m := re.search(r"\b(?:varje\s+(?P<w>vecka|månad|år)|årligen)\b", t, _FI):
+        w = (m["w"] or "år").lower()
+        return {"vecka": "FREQ=WEEKLY", "månad": "FREQ=MONTHLY", "år": "FREQ=YEARLY"}[w], f"varje {w}", tid._cut(t, m), None
+    if m := tid.varje(t):
+        d, _ = tid._days(m)
+        return ("FREQ=DAILY" if len(d) == 7 else "FREQ=WEEKLY;BYDAY=" + ",".join(_BY[i] for i in d)), (tid.dagar(d) if len(d) == 7 or not m["p"] else m[0]) + (f" {m['p2']}" if m["p2"] else ""), tid._cut(t, m), nasta(d)
+    return None
+
+
+_BORT = re.compile(r"^(?:(?:kan|skulle|vill) du (?:kunna )?|snälla )?(?P<v>ta bort|avboka|stryka?|ställa? in|radera|avbeställa?)\s+(?P<r>.+)$", _FI)
+_FLYTTA = re.compile(r"^(?:(?:kan|skulle|vill) du (?:kunna )?|snälla )?(?P<v>flytta(?: fram| bak| om)?|skjuta?(?: fram| upp)?|bytt?a? tid(?:en)? (?:på|för)|ändra tid(?:en)? (?:på|för)|boka om|senarelägga?|tidigarelägga?)\s+(?P<r>.+)$", _FI)
+_STEG = re.compile(rf"\s+(?:med\s+)?(?:(?P<d>en dag|en vecka|{tid._N}\s+(?:dagar|veckor))|{tid._HUR})(?:\s+(?P<r>framåt|fram|senare|bakåt|bak|tidigare))?$", _FI)
+
+
+def andra(text: str, now: datetime) -> Andring | tid.Nej | None:
+    """"Ta bort tandläkaren imorgon", "flytta mötet med banken till klockan två"."""
+    t = re.sub(r"\s+", " ", text.strip(" .!?"))
+    if re.search(r"\blista?n?\b|\btimer", t, _FI) or tid._PLANORD.search(t):
+        return None
+    m = _BORT.match(t)
+    fl = None if m else _FLYTTA.match(t)
+    if not m and not fl:
+        return None
+    r, v = (m or fl)["r"], (m or fl)["v"].lower()
+    kal = _I_KAL.search(r) or re.search(r"\s*\b(?:ur|från|i)\s+(?:min |vår )?kalendern?\b", r, _FI)
+    namn = _namn(r)
+    r = re.sub(r"\s*\b(?:ur|från|i|till|på)\s+(?:min |vår |den )?(?:\w+\s+)?\w*kalendern?\b", "", r, flags=_FI) if kal else r
+    till, steg = "", None
+    if fl:
+        if x := _STEG.search(r):
+            r = r[:x.start()]
+            bak = (x["r"] or "").lower() in ("bakåt", "tidigare", "bak") or v.startswith("tidigare")
+            if x["d"]:
+                w = x["d"].lower().split()
+                steg = timedelta(days=tid.tal(w[0]) * (7 if w[1].startswith("veck") else 1))
+            else:
+                steg = timedelta(seconds=tid.langd(x))
+            steg = -steg if bak else steg
+        elif x := re.search(r"^(?P<a>.+?)\s+till\s+(?P<b>.+)$", r, _FI):
+            r, till = x["a"], x["b"]
+            if re.search(r"\bi\s?(?:går|förrgår)\b", till, _FI):
+                return tid.Nej("Den tiden har redan varit")
+            if not (tid._DAY.search(till) or tid._CLOCK.search(till) or tid._LOOSE.search(till) or tid.bara_tid(till, now, dag=True) or re.fullmatch(rf"{tid._N}(?: på \w+)?", till, _FI)):
+                return tid.Nej("Till vilken tid?") if kal else None
+        else:
+            return tid.Nej("Till vilken dag och tid? Säg till exempel: flytta tandläkaren till måndag klockan tio") if kal or not re.match(r"(?:flytta|ändra)", v) or len(r.split()) <= 3 and not re.search(r"\bmusik", r, _FI) else None
+    if re.search(r"\b(?:allt|alla|allting)\b", r, _FI):
+        return tid.Nej("Ta en sak i taget i kalendern") if kal else None
+    s = _spann(r, now)
+    ws = [w for w in re.findall(r"[\wåäöéü]+", r.lower()) if len(w) > 2 and w not in _TOMMA and w not in tid.DAGAR and w not in tid._MAN and not tid._DAY.fullmatch(w)]
+    ws = [w for w in ws if w not in ("klockan", "mötet", "bokningen", "händelsen")] or ws
+    if not ws:
+        return tid.Nej("Vad i kalendern menar du?") if kal else None
+    saker = bool(kal or namn or v.startswith(("avboka", "ställ", "boka om", "skjut", "senare", "tidigare", "byt", "ändra tid")) or s or till or steg or re.search(r"\b(?:möte\w*|bokning\w*)\b", r, _FI))
+    return Andring("bort" if m else "flytta", Fraga("find", s[0] if s else now, s[1] if s else now + timedelta(days=90), s[2] if s else "", ws, namn), till, steg, saker)
+
+
+def basta(f: Fraga, ev: list, now: datetime, tz) -> dict | None:
+    """Händelsen som menas: den närmaste av dem som passar bäst."""
+    ev = sorted((e for e in ev if tider(e, tz)[1] > now), key=lambda e: tider(e, tz)[0])
+    best = max((traff(f.words, e) for e in ev), default=0)
+    return next((e for e in ev if traff(f.words, e) == best), None) if best >= max(1, len(f.words) / 2) else None
+
+
+def ny_tid(a: Andring, e: dict, now: datetime, tz) -> tuple[datetime | date, datetime | date] | tid.Nej:
+    """När händelsen ska vara i stället. Längden är densamma."""
+    s, b, heldag = tider(e, tz)
+    if a.steg is not None:
+        if heldag and a.steg % timedelta(days=1):
+            return tid.Nej("Den är hela dagen, så den går bara att flytta till en annan dag")
+        n = s + a.steg
+    else:
+        t = a.till
+        x = tid.dag_ur(t, now)
+        if x is None:
+            return tid.Nej("Säg en dag i taget")
+        d, part, rest, vecka = x
+        c = tid._CLOCK.search(rest) or tid._LOOSE.search(rest) or tid._CLOCK.search(f"klockan {rest.strip()}")
+        k = tid._clock(c) if c else None
+        dag = (now + timedelta(days=7 if d == 0 and vecka else d)).date() if d is not None else s.date()
+        if k is None:
+            n = datetime.combine(dag, s.time(), s.tzinfo)
+        elif heldag:
+            n = datetime.combine(dag, datetime.min.time(), tz).replace(hour=k[0] + (12 if part == "pm" and k[0] < 12 else 0), minute=k[1])
+            return (n, n + timedelta(hours=1)) if n > now else tid.Nej("Den tiden har redan varit")
+        else:
+            h = tid._hour(k[0], k[2], part, False)
+            n = min((datetime.combine(dag, datetime.min.time(), s.tzinfo).replace(hour=x, minute=k[1]) for x in h), key=lambda x: abs((x.hour * 60 + x.minute) - (s.hour * 60 + s.minute)))         # mötet klockan 13 "till klockan två": 14
+    if n <= now and not (heldag and n.date() >= now.date()):
+        return tid.Nej("Den tiden har redan varit")
+    dagar = (b.date() - s.date()).days
+    return (n.date(), n.date() + timedelta(days=dagar)) if heldag else (n, n + (b - s))
 
 
 def bokat(b: Bokning, now: datetime) -> str:
     """'Tandläkare på fredag klockan 10.00 till 11.00'."""
+    if b.varje:
+        d = b.start if isinstance(b.start, datetime) else datetime.combine(b.start, datetime.min.time(), now.tzinfo)
+        borjan = tid.dag(d, now) or "idag"
+        return f"{b.title} {b.varje}" + (f" {tid.kl(b.start)} till {tid.kl(b.end)[8:]}" if isinstance(b.start, datetime) else "") + f", första gången {borjan},"
     if not isinstance(b.start, datetime):
         d = datetime.combine(b.start, datetime.min.time(), now.tzinfo)
         return f"{b.title} {tid.dag(d, now) or 'idag'}, hela dagen"

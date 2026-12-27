@@ -1,0 +1,29 @@
+# Ändra i kalendern. Skriven och låst innan koden fanns. Första körningen gav 27 av 28. Klockan är lördag 2026-12-26 21.55. I kalendern: Tandläkare sön 10-11, Middag med Elsa sön 18-21, Möte med banken mån 13-14, Sophämtning tis, Fotboll Olle ons 17-18.30, Nyårsfest tor 19-01
+ta bort tandläkaren imorgon => bort: Tandläkare
+avboka tandläkaren => bort: Tandläkare
+stryk mötet med banken på måndag => bort: Möte med banken
+ställ in middagen med elsa => bort: Middag med Elsa
+ta bort sophämtningen ur kalendern => bort: Sophämtning
+kan du ta bort fotbollen på onsdag => bort: Fotboll Olle
+flytta tandläkaren till måndag klockan tio => flytta: Tandläkare | 2026-12-28T10:00 | 2026-12-28T11:00
+flytta mötet med banken till klockan två => flytta: Möte med banken | 2026-12-28T14:00 | 2026-12-28T15:00
+flytta fotbollen till torsdag => flytta: Fotboll Olle | 2026-12-31T17:00 | 2026-12-31T18:30
+flytta middagen med elsa till på måndag klockan sju på kvällen => flytta: Middag med Elsa | 2026-12-28T19:00 | 2026-12-28T22:00
+skjut fram tandläkaren en timme => flytta: Tandläkare | 2026-12-27T11:00 | 2026-12-27T12:00
+flytta tandläkaren en vecka framåt => flytta: Tandläkare | 2027-01-03T10:00 | 2027-01-03T11:00
+flytta mötet med banken till halv tre på tisdag => flytta: Möte med banken | 2026-12-29T14:30 | 2026-12-29T15:30
+byt tid på tandläkaren till klockan elva => flytta: Tandläkare | 2026-12-27T11:00 | 2026-12-27T12:00
+flytta sophämtningen till onsdag => flytta: Sophämtning | 2026-12-30 | 2026-12-31
+flytta tandläkaren => vägra
+ta bort allt i kalendern imorgon => vägra
+ta bort frisören => -
+ta bort mjölk => -
+ta bort timern => -
+flytta musiken till köket => -
+stäng av tvn => -
+boka fotboll varje tisdag klockan sex => boka: Fotboll | 2026-12-29T18:00 | 2026-12-29T19:00 | FREQ=WEEKLY;BYDAY=TU
+boka yoga varje måndag och onsdag klockan sju på kvällen => boka: Yoga | 2026-12-28T19:00 | 2026-12-28T20:00 | FREQ=WEEKLY;BYDAY=MO,WE
+lägg in städning i kalendern varannan fredag => boka: Städning | 2027-01-01 | 2027-01-02 | FREQ=WEEKLY;INTERVAL=2;BYDAY=FR
+lägg in hyran i kalendern den första varje månad => boka: Hyran | 2027-01-01 | 2027-01-02 | FREQ=MONTHLY;BYMONTHDAY=1
+lägg in mammas födelsedag i kalendern den 4 maj varje år => boka: Mammas födelsedag | 2027-05-04 | 2027-05-05 | FREQ=YEARLY
+boka promenad varje dag klockan tolv => boka: Promenad | 2026-12-27T12:00 | 2026-12-27T13:00 | FREQ=DAILY

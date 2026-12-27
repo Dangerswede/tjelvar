@@ -1,4 +1,5 @@
 # Första körningen gav 107 av 113. Raden "när jag går" fick sedan nytt facit: är man inloggad i appen går det att veta vem "jag" är.
+# I version 1.5 går start och slut i samma mening och maskiner som blir klara. Tre rader som förut skulle vägras fick därför nytt facit.
 # Klockslag, villkor och påminnelser. Skrivet innan koden fanns. Klockan är lördag 2026-12-26 21.55.
 # mening => kommando | när
 # när: @datum = en gång, dagar + tid = återkommande, sol = solen, om = kolla nu, när = vänta en gång, varje = vänta varje gång, vägra = säg nej, - = vanlig mening
@@ -101,10 +102,10 @@ kan du påminna mig om att ta medicinen varje kväll klockan nio => !påminn ta 
 tänd i köket klockan sju och släck i köket klockan åtta => tänd i köket ; släck i köket | @2026-12-27T07:00 ; @2026-12-27T08:00
 tänd fasadbelysningen vid solnedgången och släck den klockan elva => tänd fasadbelysningen ; släck fasadbelysningen | sol ned ; @2026-12-26T23:00
 # --- säg nej i stället för att göra fel
-ha lampan i hallen tänd till klockan tio => | vägra
-tänd i hallen mellan sju och nio => | vägra
+ha lampan i hallen tänd till klockan tio => tänd lampan i hallen ; ↩ | nu ; @2026-12-26T22:00
+tänd i hallen mellan sju och nio => tänd i hallen ; ↩ | @2026-12-27T07:00 ; @2026-12-27T09:00
 tänd i hallen när filmen är slut => | vägra
-släck i hallen när tvätten är klar => | vägra
+släck i hallen när tvätten är klar => släck i hallen | när klar tvättmaskin
 starta dammsugaren någon gång imorgon => | vägra
 släck i köket imorgon => | vägra
 tänd varje kväll i hallen => | vägra

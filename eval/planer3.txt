@@ -1,4 +1,5 @@
 # Tredje omgången, skriven när koden var klar. Första körningen gav 48 av 60. Nio rader fick sedan nytt facit: en var fel skriven och åtta går att göra i stället för att vägra.
+# I version 1.5 går det att vänta på en maskin. En rad som förut skulle vägras fick därför nytt facit.
 skulle du kunna släcka i köket vid halv elva ikväll => släck i köket | @2026-12-26T22:30
 imorgon bitti klockan kvart över sex vill jag att du tänder i badrummet => tänd i badrummet | @2026-12-27T06:15
 släck alla lampor klockan noll noll => släck alla lampor | @2026-12-27T00:00
@@ -25,7 +26,7 @@ om temperaturen i sovrummet är under arton grader kan du höja värmen => höj 
 sänk värmen så fort temperaturen i köket går över tjugotre => sänk värmen | när num >23 Kök temperatur
 sätt på vattenpumpen när det blir minusgrader => | vägra
 sätt på vattenpumpen när det är kallare än minus tio ute => sätt på vattenpumpen | när num <-10 Utetemperatur
-säg till när tvätten är klar => | vägra
+säg till när tvätten är klar => !påminn tvätten är klar | när klar tvättmaskin
 släck i köket om ingen är i köket => släck i köket | om state ? off
 släck i hallen när det inte är någon i hallen => släck i hallen | när state Rörelse hall off
 stäng av värmen om altandörren är öppen => stäng av värmen | om state Altandörr open

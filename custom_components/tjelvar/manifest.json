@@ -25,5 +25,5 @@
     "numpy>=1.26"
   ],
   "single_config_entry": true,
-  "version": "1.4.0"
+  "version": "1.5.0"
 }

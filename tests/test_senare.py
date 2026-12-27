@@ -338,7 +338,7 @@ async def test_fragor_och_fritext_blir_inga_planer(senare):
 
 async def test_det_som_inte_gar_att_forsta_gors_inte(senare):
     hass, by, say, ny, gjort, till = senare
-    for t in ["släck i hallen när filmen är slut", "tänd i köket mellan sju och åtta", "släck i hallen klockan tio annars klockan elva", "tänd i köket någon gång ikväll", "släck i köket om grannen är arg", "sätt på tv när jag är trött"]:
+    for t in ["släck i hallen när filmen är slut", "höj värmen mellan sju och åtta", "tänd i köket mellan sju och åtta när någon kommer hem", "släck i hallen klockan tio annars klockan elva", "tänd i köket någon gång ikväll", "släck i köket om grannen är arg", "sätt på tv när jag är trött"]:
         s = await say(t, t)
         print(t, "→", s)
         assert not gjort and not planer(hass, say), t

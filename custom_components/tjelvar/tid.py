@@ -75,6 +75,11 @@ class Del:
     kind: str = "do"                            # do, wake, remind
     msg: str = ""
     att: bool = False                           # "om att ringa banken", inte "om tvätten"
+    sag: bool = False                           # "säg till när tvätten är klar": det är själva händelsen som sägs
+    nu: bool = False                            # görs på en gång. Det är slutet som är planerat
+    vand: bool = False                          # slutet: tvärtom mot kommandot före
+    slut: str = ""                              # slutet i ord, när starten följer solen och måste räknas ut först
+    sedan: Del | None = None                    # slutet som hör till den här starten
 
 
 @dataclass
@@ -86,12 +91,24 @@ class Nej:
 
 VET_EJ = "Det kan jag inte hålla reda på"
 TID = "Vilken tid?"
-SLUT = "Jag kan bara starta en sak på ett klockslag. Säg start och slut var för sig, till exempel: tänd i hallen klockan sju och släck i hallen klockan tio"
+SLUT = "Start och slut förstod jag inte. Säg dem var för sig, till exempel: tänd i hallen klockan sju och släck i hallen klockan tio"
+VAND = "Jag vet inte vad som ska hända efteråt. Säg det också, till exempel: sätt värmen på 22 klockan sju och på 19 klockan nio"
 
 
 def tal(w: str) -> int | None:
     w = re.sub(r"\s+", "", w.lower())
     return int(w) if w.isdigit() else _TAL.get(w)
+
+
+_HUR = rf"(?:(?:cirka|ungefär|typ|bara|minst|ca)\s+)?(?:(?P<hh>en\s+halvtimme|en\s+halv\s+timme|halvtimmen)|(?P<kv>en\s+kvart)|(?P<th>tre\s+kvart)|(?P<eh>en\s+och\s+en\s+halv\s+timme)|(?P<n>{_N})\s*(?P<e>sekunder|sekund|minuter|minut|min|timmar|timme)(?P<x>\s+och\s+en\s+halv)?)"
+
+
+def langd(m: re.Match) -> int:
+    """Sekunder."""
+    if m["hh"] or m["kv"] or m["th"] or m["eh"]:
+        return 1800 if m["hh"] else 900 if m["kv"] else 2700 if m["th"] else 5400
+    e = {"s": 1, "m": 60, "t": 3600}[m["e"][0].lower()]
+    return tal(m["n"]) * e + (e // 2 if m["x"] else 0)
 
 
 # ------------------------------------------------------------------ tider
@@ -178,7 +195,7 @@ def dag_ur(text: str, now: datetime) -> tuple[int | None, str | None, str, bool]
     return n, part, text, vecka
 
 
-def _at(c: tuple[int, int, bool], days: int | None, part: str | None, now: datetime, morgon=False, veckodag=False) -> datetime:
+def _at(c: tuple[int, int, bool], days: int | None, part: str | None, now: datetime, morgon=False, veckodag=False, kvall=5) -> datetime:
     """Nästa gång klockan är så mycket."""
     h, mi, exact = c
     base = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -191,15 +208,14 @@ def _at(c: tuple[int, int, bool], days: int | None, part: str | None, now: datet
         can = sorted(base + timedelta(days=d, hours=x, minutes=mi) for d in ((0, 1) if days is None or part else (0,)) for x in hs)
         return next((t for t in can if t > now), can[-1] + timedelta(days=0 if can[-1] > now else 1))
     if len(hs) > 1:                                     # "imorgon klockan fyra": eftermiddag, men sju är på morgonen
-        hs = [hs[1] if 1 <= h <= 5 else h]
+        hs = [hs[1] if 1 <= h <= kvall else h]
     t = base + timedelta(days=days, hours=hs[0], minutes=mi)
     return t if t > now else t + timedelta(days=7 if veckodag else 1)
 
 
 def varje(text: str) -> re.Match | None:
     """Det återkommande i "varje kväll" och "på måndagar". "På måndag" är en enda dag."""
-    m = _RECUR.search(text)
-    return None if m and m[0].lower().startswith(("på", "om")) and not re.search(r"(?:ar|er)(?:na)?$", m["a"], _FI) else m
+    return next((m for m in _RECUR.finditer(text) if not m[0].lower().startswith(("på", "om")) or re.search(r"(?:ar|er)(?:na)?$", m["a"], _FI)), None)
 
 
 def _days(m: re.Match) -> tuple[list[int], str | None]:
@@ -250,9 +266,33 @@ def _tal(s: str) -> float:
     return -v if neg else float(v)
 
 
+# maskinen: så den kallas, och så den kan heta i Home Assistant
+MASKINER = {
+    "tvättmaskin": (r"(?:den |min )?tvätt(?:en|maskin(?:en)?)", r"tvättmaskin|washer|washing.?machine|\btvätt(?:en)?\b|\bwäsche"),
+    "diskmaskin": (r"disk(?:en|maskin(?:en)?)", r"diskmaskin|dish.?washer|\bdisk(?:en)?\b"),
+    "torktumlare": (r"tork(?:en|tumlare?n?|ningen)|tumlaren", r"tumlare|\bdryer|\btumble|\btork(?:en)?\b"),
+    "dammsugare": (r"(?:robot)?dammsugar(?:e|en)|dammsugningen|städroboten|roboten", r"dammsug|vacuum|robo|roomba|dreame"),
+    "gräsklippare": (r"(?:robot)?(?:gräs)?klipparen?|gräsklippningen", r"klipp|mower|automower|worx|navimow"),
+    "skrivare": (r"(?:3d-?\s?)?(?:skrivaren?|utskriften?|printern?|printen)", r"skrivare|printer|bambu|prusa|octoprint|klipper|\bender"),
+}
+_KLAR = re.compile(r"(?P<s>.+?) (?:(?:är|blir|har blivit|blivit) (?P<a>klara?|klart|färdiga?|färdigt|(?:ful|full|färdig)?laddad(?:e)?|(?:full|färdig)laddat)|har (?P<b>gått|kört|städat|dammsugit|klippt|laddat|tvättat|diskat|torkat|skrivit ut) (?:klart|färdigt)|(?:gått|kört|laddat) (?:klart|färdigt)|(?P<c>laddat|städat|dammsugit|tvättat|diskat|torkat) (?:klart|färdigt))", _FI)
+
+
 def villkor(text: str) -> dict | None:
     """Villkoret efter "om" eller "när". edge = det är händelsen som räknas, inte läget."""
     t = re.sub(r"\s+", " ", text.strip(" ,.!?")).strip()
+    if m := re.fullmatch(rf"(?P<c>.+?) (?:på|i|under) {_HUR}", t, _FI):            # "det inte har varit någon i hallen på tio minuter"
+        nu = re.sub(r"\b(?P<n1>inte\s+)?(?:har\s+)?(?P<n2>inte\s+)?(?:varit|stått|legat)\b", lambda x: "är inte" if x["n1"] or x["n2"] else "är", m["c"], count=1, flags=_FI)
+        if (c := villkor(nu)) and c["k"] in ("state", "num", "person") and not c.get("edge") and langd(m) >= 5:
+            return {**c, "i": langd(m), "hand": True, "t": t}
+        return None
+    if m := _KLAR.fullmatch(t):
+        sak = m["s"].lower()
+        if re.search(r"\b(?:timern?|jag|vi|du|det|den|maten|filmen|han|hon)$", sak):
+            return None
+        ladd = bool(re.search(r"ladda", t[len(sak):], _FI))
+        mask = next((k for k, (rx, _) in MASKINER.items() if re.fullmatch(rx, sak, _FI)), sak)
+        return {"k": "done", "sak": m["s"], "mask": mask, "ladd": ladd, "edge": True, "t": t}
     t = re.sub(r"^(?:det är så att|att)\s+", "", t, flags=_FI)
     t = re.sub(r"^(.+?) (inte|inte längre) (är|blir|står|regnar|snöar|blåser)\b", r"\1 \3 inte", t, flags=_FI)          # bisatsens ordföljd: "om dörren inte är låst"
     for rx, k in _VARDE:
@@ -330,12 +370,13 @@ def _cond(text: str) -> tuple[str, dict, str] | None | bool:
         mode = next(k for k in ("each", "next", "now") if m[k])
         for v in _GOR.finditer(text, m.end()):
             seen = True
-            c = re.sub(r"[\s,]*(?:\b(?:så|då|sen|sedan))?[\s,]*$", "", text[m.end():v.start()])
+            c = re.sub(r"[\s,]*(?:\b(?:så|då|sen|sedan))?(?:\s*\b(?:vill|önskar|skulle)\s+jag(?:\s+vilja)?(?:\s+att)?)?[\s,]*$", "", text[m.end():v.start()], flags=_FI)
             if c and (x := _tva(c)):
                 return text[v.start():], x, mode
         return False if seen else None
     for m in re.finditer(rf"(?:,\s*|\s+){_LEAD}\s+", text, _FI):
-        if not text[:m.start()].strip() or m["now"] and _KOLLA.search(text[:m.start()].rstrip(" ,")):
+        fore = text[:m.start()].rstrip(" ,")
+        if not fore.strip() or m["now"] and _KOLLA.search(fore) or re.search(r"\b(?:kolla|se\s+efter|kontrollera|undrar|vet|berätta|fråga)$", fore, _FI):
             continue
         mode = next(k for k in ("each", "next", "now") if m[k])
         rest = text[m.end():]
@@ -365,14 +406,16 @@ def _cut(text: str, m: re.Match) -> str:
 
 
 _WAKE = re.compile(rf"\bväck(?:a|er)?\s+(?:mig|oss|du mig)\b|\b(?:ställ|sätt|starta|lägg|ha|skapa)(?:a|er)?\s+(?:på\s+)?(?:in\s+)?(?:ett\s+|en\s+|mitt\s+|min\s+)?(?:alarm(?:et)?|larm(?:et)?|väckarklock(?:an|a)|väckning(?:en)?|klockan(?=\s+(?:på|till)\s))\b|\bväckning\b|\bring\s+mig\b|\bbli\s+väckta?\b", _FI)
+_SAGTILL = re.compile(r"\b(?:säga?|hojta|ropa|skrika?|pipa?)\s+till(?:\s+(?:mig|oss))?(?=\s+(?:när|om|så\s+fort|så\s+snart|varje\s+gång|ifall)\b)|\b(?:meddela|larma|varna|pinga|notifiera|upplys)\s+(?:mig|oss)(?=\s+(?:när|om|så\s+fort|så\s+snart|varje\s+gång|ifall)\b)", _FI)
 _REMIND = re.compile(r"\b(?:påminn(?:a|er)?|säg till|säga till)\s+(?:du\s+)?(?:mig|oss)\b|\b(?:sätt|skapa|lägg in|lägg)\s+(?:en\s+)?påminnelse\b", _FI)
 _LANGD = re.compile(rf"\b(?:om|på|i)\s+(?:cirka\s+|ungefär\s+|typ\s+|bara\s+)?(?:{_N}|en|ett|några|halv)\b(?:\s+och\s+(?:en\s+)?(?:halv|kvart|{_N}))?\s*(?:halv\s*)?(?:min|tim|sek|kvart|halvtim|dygn|stund)", _FI)      # "om en halvtimme" är en timer
 _KOLLA = re.compile(r"\b(?:kolla|se|kontrollera|undrar|vet|säga|säg|berätta|fråga|bra|snällt|okej|ok|kul|fint|spela|starta|börja|läs|lite|göra)$", _FI)      # "kolla om det är låst", "det vore bra om du släcker"
-_TIMER = re.compile(r"\b(?:timer|timern|nedräkning)\b", _FI)
+_TIMER = re.compile(r"\b(?:\w*timer|\w*timern|nedräkning|(?:ta|tar)\s+tid(?:en)?|räkna\s+ner)\b", _FI)
 
 
 def _when(text: str, now: datetime, *, wake=False) -> tuple[str, Nar] | Nej | None:
     """Klipp ut tiden. None = ingen tid sades."""
+    text = re.sub(rf"\b(?:från(?:\s+och\s+med)?|med\s+start)\s+(?={_KL})", "", text, count=1, flags=_FI) if not re.search(r"\btills?\b", text, _FI) else text          # "från klockan sju" utan slut är en start
     if _NEJ.search(text) and not (wake and re.search(r"\btill\b", text, _FI) and not re.search(r"\bmellan\b|\btills\b", text, _FI)):
         if not re.search(rf"{_OFF}", text, _FI) or re.search(rf"\b(?:före|innan|efter)\s+{_KL}", text, _FI):
             return Nej(SLUT if not re.search(r"\bnågon\s+gång\b", text, _FI) else TID)
@@ -430,8 +473,37 @@ def _when(text: str, now: datetime, *, wake=False) -> tuple[str, Nar] | Nej | No
     return t2, Nar(at=at.isoformat(timespec="minutes"))
 
 
+_HALL = re.compile(rf"\b(?:varit|stått|legat)\b.*\b(?:på|i|under)\s+{_HUR}", _FI)
+
+
+def _nar_det(text: str) -> Del | Nej | None:
+    """"Säg till när tvätten är klar", "påminn mig om soporna när jag kommer hem"."""
+    # "påminn mig när Klas kommer hem om att ge honom paketet": meddelandet först, så att villkoret står sist
+    if m := re.match(rf"(?P<a>.*?\b(?:mig|oss|till))(?P<l>\s+{_LEAD})\s+(?P<c>.+?)\s+(?P<m>(?:om\s+)?att\s+.+|om\s+(?!det\b|någon\b).+)$", text, _FI):
+        if _tva(m["c"]):
+            text = f"{m['a']} {m['m']}{m['l']} {m['c']}"
+    c = _cond(text)
+    if not c:
+        return c is False and _SAGTILL.search(text) and Nej(VET_EJ) or None
+    rest, cond, mode = c
+    c2 = _cond(rest)
+    if c2:
+        return Nej("Säg ett villkor i taget när jag ska säga till")
+    nar = Nar(cond=cond, mode="each" if mode == "each" or re.search(r"\balltid\b", rest, _FI) else "next")
+    msg = re.sub(r"\s+", " ", _REMIND.sub("", _SAGTILL.sub("", f"{rest} när", count=1), count=1)).strip(" ,.!?")
+    msg = re.sub(r"^(?:kan|skulle|vill)\s+du\b|\s*\bnär$|\balltid\b", "", msg, flags=_FI).strip()
+    if re.fullmatch(r"(?:kunna|säga?\s+till|hojta|du|snälla|\s)*", msg, _FI):
+        return Del("säg till", nar, "remind", cond["t"], sag=True)
+    att = bool(re.match(r"(?:kunna\s+)?(?:om\s+)?att\b", msg, _FI))
+    msg = re.sub(r"^(?:kunna\s+)?(?:om\s+att|om|att)\s+(?:jag\s+(?:ska|måste)\s+)?", "", msg, flags=_FI).strip(" ,.!?")
+    return Del(f"påminn mig om {'att ' if att else ''}{msg}", nar, "remind", msg, att)
+
+
 def _single(text: str, now: datetime) -> Del | Nej | None:
-    if _LANGD.search(text) and not _har_tid(text):
+    text = re.sub(r"\b(?:när|då)\s+klockan\s+(?:är|blir|slår)\s+", "klockan ", text, flags=_FI)
+    if (_SAGTILL.search(text) or _REMIND.search(text)) and (x := _nar_det(text)):
+        return x
+    if _LANGD.search(text) and not _har_tid(text) and not _HALL.search(text):
         return None
     if _TIMER.search(text) and not re.search(rf"\btill\s+{_KL}", text, _FI):
         return None
@@ -480,6 +552,8 @@ def _single(text: str, now: datetime) -> Del | Nej | None:
             return Nej("Säg det i två steg, utan annars")
         if alltid and mode == "next":
             mode, rest = "each", re.sub(r"\s*\balltid\b", "", rest, count=1, flags=_FI)
+        if _LANGD.search(_cmd(rest)):
+            return Nej("Säg det i två steg, först när det ska börja och sedan när det ska sluta")
         if mode == "now" and (cond.get("hand") or cond.get("edge") and not cond.get("varit")) and nar is None:
             mode = "next"                               # "om det börjar regna": det har inte hänt än
         if cond["k"] == "dark" and mode != "now" and nar is None and not cond.get("och"):                          # mörkret går att räkna ut, det behöver inte bevakas
@@ -500,6 +574,152 @@ def _har_tid(t: str) -> bool:
     return bool(_CLOCK.search(t) or _VID.search(t) or _SUN.search(t) or _FAST.search(t))
 
 
+# ------------------------------------------------------------------ start och slut
+_NAGON = rf"(?:(?:klockan|kl\.?)\s+)?(?:halv\s+{_N}|(?:kvart|{_N})(?:\s+minuter)?\s+(?:i|över)\s+(?:halv\s+)?{_N}|\d{{1,2}}[:.]\d{{2}}|{_N}(?:\s+(?:noll(?:\s+noll)?|\d{{2}}|femton|trettio|fyrtiofem)(?!\w))?)"
+_SOLEN = r"(?:(?:solned|solupp)gång(?:en)?|skymning(?:en)?|gryning(?:en)?|solen\s+går\s+(?:upp|ner)|det\s+(?:blir\s+(?:mörkt|ljust)|mörknar|ljusnar))"
+_EN = rf"(?:{_NAGON}|midnatt|{_SOLEN})(?!\w)(?!\s*(?:grad|procent|kron|%|°))"
+_MELLAN = re.compile(rf"\b(?:mellan\s+(?P<a>{_EN})\s+och\s+(?P<b>{_EN})|från\s+(?P<c>{_EN})\s+(?:och\s+)?(?:fram\s+)?till?s?\s+(?P<d>{_EN})|(?:\b(?:klockan|kl\.?)\s+)?(?P<e>\d{{1,2}}(?:[:.]\d{{2}})?)\s?[-–]\s?(?P<f>\d{{1,2}}(?:[:.]\d{{2}})?)(?![\d-])(?!\s*(?:grad|procent|%|°)))", _FI)
+_TILL = re.compile(rf"\b(?:fram\s+)?till?s?\s+(?P<b>(?:(?:klockan|kl\.?)\s+){_EN}|(?:halv|kvart|\d{{1,2}}[:.]\d{{2}}){_EN[:0]}(?:\s+(?:i|över)\s+(?:halv\s+)?{_N}|\s+{_N}|)(?!\w)|(?:{_N})\s+(?:minuter\s+)?(?:i|över)\s+(?:halv\s+)?{_N}(?!\w)|midnatt|{_SOLEN})(?!\w)", _FI)
+_UNDER = re.compile(rf"\b(?:i|under)\s+{_HUR}(?!\w)(?!\s+(?:till|sedan|sen))", _FI)
+_BARA = re.compile(rf"(?<!\bom)(?<!\bpå)(?<!\bi)(?<!\befter)(?<!\bföre)(?<!\binnan)(?<!\btill)(?<!\bvar)(?<!\bmed)\s+{_HUR}$", _FI)                    # "sätt på pumpen en halvtimme"
+_SENDAN = re.compile(rf"\s*(?:,\s*)?\b(?:och|sen|sedan)\s+(?:sen\s+|sedan\s+)?(?:(?:släck|stäng(?:\s+av)?|slå\s+av|sluta|stoppa|tänd|öppna|sätt\s+på)(?:\s+(?:den|det|dem|dom))?(?:\s+igen)?)\s+efter\s+{_HUR}$", _FI)                    # "… och stäng av den efter en timme"
+_EJVAND = re.compile(r"\b(?:höj|höja|höjer|sänk|sänka|sänker|lås|låsa|låser|dimra|byt|skruva|vrid|ropa|ropar|säg)\b|\bsläck\w*\b.*\b(?:allt|alla|överallt|hela)\b", _FI)
+
+
+def langd_utan_om(text: str) -> bool:
+    """"Musik i köket i en halvtimme": hur länge, inte om hur länge."""
+    return bool(_UNDER.search(text)) and not re.search(rf"\bom\s+{_HUR}", text, _FI) and not _TIMER.search(text)
+
+
+def _ha(t: str) -> str:
+    """"Ha tänt i hallen", "låt julgranen vara tänd": samma sak som tänd."""
+    v = {"tänt": "tänd", "tänd": "tänd", "tända": "tänd", "släckt": "släck", "släckta": "släck", "på": "sätt på", "igång": "sätt på", "av": "stäng av", "öppen": "öppna", "öppet": "öppna", "stängd": "stäng", "stängt": "stäng"}
+    a = "|".join(sorted(v, key=len, reverse=True))
+    t = re.sub(r"\s+", " ", t).strip(" ,.!?")
+    t = re.sub(r"^(?:kan|skulle)\s+du\s+(?:kunna\s+)?(?=(?:ha|låta?|hålla?)\b)", "", t, flags=_FI)
+    t = re.sub(r"^jag\s+(?:vill|skulle\s+vilja)\s+(?=ha\b)", "", t, flags=_FI)
+    if m := re.match(rf"jag\s+(?:vill|skulle\s+vilja)\s+att\s+(?:det\s+är\s+(tänt|släckt)\s+(.+)|(.+?)\s+(?:är|ska\s+vara)\s+({a})(?!\w)(.*))$", t, _FI):
+        return f"{v[m[1].lower()]} {m[2]}" if m[1] else f"{v[m[4].lower()]} {m[3]}{m[5]}"
+    t = re.sub(r"^låta?\s+(.+?)\s+(?:lysa|vara\s+tänd|stå\s+på)(?!\w)", r"tänd \1", t, flags=_FI)
+    if m := re.match(rf"(?:ha|låta?(?:\s+det)?(?:\s+vara)?|hålla?)\s+(?:det\s+)?(tänt|släckt|på|igång)\s+(.+)", t, _FI):
+        return f"{v[m[1].lower()]} {m[2]}"
+    if m := re.match(rf"(?:ha|låta?|hålla?)\s+(.+?)\s+(?:vara\s+)?({a})(?!\w)(.*)$", t, _FI):
+        return f"{v[m[2].lower()]} {m[1]}{m[3]}"
+    return t
+
+
+def _sagt(s: str) -> str:
+    """Tiden så som resten av reglerna läser den."""
+    if re.fullmatch(r"midnatt", s, _FI):
+        return "vid midnatt"
+    if re.fullmatch(_SOLEN, s, _FI):
+        return ("när " if re.match(r"solen|det", s, _FI) else "vid ") + s
+    return s if re.match(r"kl", s, _FI) else f"klockan {s}"
+
+
+def slut(start: datetime, s: str) -> datetime | None:
+    """Första gången efter start som klockan är så mycket."""
+    if re.fullmatch(r"midnatt", s, _FI):
+        c = (0, 0, True)
+    else:
+        m = _CLOCK.search(_sagt(s))
+        c = _clock(m) if m else None
+    if c is None:
+        return None
+    dag0 = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    return min(t for d in (0, 1, 2) for h in ([c[0]] if c[2] else [c[0], (c[0] + 12) % 24]) if (t := dag0 + timedelta(days=d, hours=h, minutes=c[1])) > start)
+
+
+def _efter(n: Nar, now: datetime, s: str = "", sek: int = 0) -> Nar | Nej | None:
+    """När det ska sluta: ett klockslag, solen eller en tid efter starten. None = starten följer solen och måste räknas ut först."""
+    if s and re.fullmatch(_SOLEN, s, _FI):
+        w = _when(_sagt(s), now)
+        if not isinstance(w, tuple):
+            return Nej(SLUT)
+        d = n.days
+        if d is not None and w[1].sun in ("sunrise", "dawn") and not (n.sun in ("sunrise", "dawn") or n.time and n.time < "05"):
+            d = sorted((x + 1) % 7 for x in d)
+        return Nar(sun=w[1].sun, days=d)
+    if n.sun:
+        if n.days is None:
+            return None
+        if sek:
+            return replace(n, offset=n.offset + sek // 60) if sek >= 60 else Nej(SLUT)
+        bas = now.replace(hour=15 if n.sun in ("sunset", "dusk") else 4, minute=0, second=0, microsecond=0)
+    else:
+        bas = datetime.fromisoformat(n.at) if n.at else now.replace(hour=int(n.time[:2]), minute=int(n.time[3:]), second=0, microsecond=0)
+    t = bas + timedelta(seconds=sek) if sek else slut(bas, s)
+    if t is None:
+        return Nej("Det klockslaget förstod jag inte")
+    if n.days is None:
+        return Nar(at=t.isoformat(timespec="seconds" if t.second else "minutes"))
+    return Nar(time=f"{t:%H:%M}", days=sorted((x + (t.date() - bas.date()).days) % 7 for x in n.days))
+
+
+def _omrade(text: str, now: datetime) -> list[Del] | Nej | None:
+    """"Tänd i hallen mellan sju och nio", "tänd till klockan elva", "sätt på fläkten i tio minuter"."""
+    if _HALL.search(text) or _WAKE.search(text) or _REMIND.search(text) or _SAGTILL.search(text) or _TIMER.search(text):
+        return None
+    a = b = None
+    sek = 0
+    if m := _SENDAN.search(text):
+        sek = langd(m)
+    elif m := _MELLAN.search(text):
+        a, b = m["a"] or m["c"] or m["e"], m["b"] or m["d"] or m["f"]
+    elif m := _TILL.search(text):
+        b = m["b"]
+    elif m := _UNDER.search(text) or not re.search(rf"\b(?:om|på|efter|med|och|minska|öka|förläng|korta)\s+(?:{_N}|en|ehm?|öh)\b", text, _FI) and _BARA.search(text):
+        sek = langd(m)
+    else:
+        return None
+    rest = _ha(_cut(text, m))
+    if not _GOR.match(rest) and not re.match(rf"(?:varje|alla|på|i\s?morgon|i\s?kväll|från|klockan|kl|när|om)\b", rest, _FI) or _ANNAN.search(rest):
+        return None
+    if re.search(rf"\b{_LEAD}\s", re.sub(r"\bom\s+du\s+(?:kan|vill)\b", "", rest), _FI) and (c := _cond(rest)) is not None:
+        if not sek or not c or _har_tid(rest):
+            return Nej("Säg det i två steg, först när det ska börja och sedan när det ska sluta")
+        if _EJVAND.search(rest):
+            return Nej(VAND)
+        x = _single(rest, now)                          # "tänd i hallen i fem minuter när det blir rörelse"
+        return [x, Del(x.cmd, Nar(), vand=True, slut=f"+{sek}")] if isinstance(x, Del) and x.kind == "do" else x or Nej(VET_EJ)
+    if _EJVAND.search(rest):
+        return Nej(VAND)
+    if a or _har_tid(rest):
+        x = _single(f"{rest} {_sagt(a)}" if a else rest, now)
+        if not isinstance(x, Del):
+            return x or Nej(SLUT)
+        if x.kind != "do" or x.nar.cond:
+            return Nej(SLUT)
+        if b and re.match(r"solupp|gryn|det\s+(?:blir\s+ljust|ljusnar)|solen\s+går\s+upp", b, _FI) and x.nar.time and "05" < x.nar.time < "12" and not re.search(r"\b(?:morgon|förmiddag)", rest, _FI):
+            x.nar.time = f"{int(x.nar.time[:2]) + 12}{x.nar.time[2:]}"                     # "från elva till soluppgången" är över natten
+        d = _DAY.search(rest)
+        if a and x.nar.at and not (d and (d["om"] or d["im"] or d["dag"] or d["mn"] or d["hog"])):               # mitt i tiden: börja nu
+            at = datetime.fromisoformat(x.nar.at)
+            for h in (12, 24):
+                if (s := at - timedelta(hours=h)) <= now < (e := slut(s, b) or s) and (h == 24 or _clock(_CLOCK.search(_sagt(a)) or _CLOCK.search("klockan 13"))[2] is False):
+                    return [Del(x.cmd, Nar(), nu=True), Del(x.cmd, Nar(at=e.isoformat(timespec="minutes")), vand=True)]
+        n = _efter(x.nar, now, b or "", sek)
+        if isinstance(n, Nej):
+            return n
+        return [x, Del(x.cmd, n or Nar(), vand=True, slut="" if n else b or f"+{sek}")]
+    if sek:
+        if varje(rest) or (d := _DAY.search(rest)) and not d["idag"]:
+            return Nej(TID)
+        t = now + timedelta(seconds=sek)
+        n = Nar(at=t.isoformat(timespec="seconds" if t.second else "minutes"))
+    else:
+        w = _when(f"{rest} {_sagt(b)}", now)
+        if not isinstance(w, tuple):
+            return w or Nej(SLUT)
+        rest, n = w
+        if n.days is not None:
+            return Nej("När ska det börja? Säg till exempel: tänd i hallen från klockan sju till klockan nio varje dag")
+    cmd = _cmd(rest)
+    if not _GOR.match(cmd) or _har_tid(cmd):
+        return None
+    return [Del(cmd, Nar(), nu=True), Del(cmd, n, vand=True)]
+
+
 _KVAR = re.compile(rf"\b(?:tills|innan|så\s+länge|så\s+fort|så\s+snart|efter\s+att|varje\s+gång|när|ifall|såvida|förutsatt)\b|(?<!spela\s)(?<!spelar\s)\bom\b(?!\s+(?:{_N}|en|ett|några|cirka|ungefär|typ|halv|du|det\s+går|möjligt|att)\b)", _FI)
 
 
@@ -516,6 +736,8 @@ def split(text: str, now: datetime) -> list[Del] | Nej | None:
     text = re.sub(r"[\s,]+(?:tack|är du snäll|snälla)[\s.!?]*$", "", text, flags=_FI)
     text = re.sub(r"^(?:hej|okej|ok|du(?!\s+(?:kan|ska|får)\b)|snälla)[\s,]+", "", text, flags=_FI)
     text = re.sub(r"\bkan\s+(?:vi|man)\b", "kan du", text, count=1, flags=_FI)
+    if (x := _omrade(text, now)) is not None:
+        return x
     for m in re.finditer(r"\s*(?:,\s*)?\b(?:och|sen|sedan)\s+(?:sen\s+|sedan\s+)?", text, _FI):              # två tider: två kommandon
         a, b = text[:m.start()], text[m.end():]
         if _har_tid(a) and _har_tid(b) and _GOR.match(b):
@@ -530,6 +752,12 @@ def split(text: str, now: datetime) -> list[Del] | Nej | None:
                     while t.isoformat(timespec="minutes") < x.nar.at:
                         t += timedelta(hours=12 if t.hour < 12 else 24)
                     y.nar.at = t.isoformat(timespec="minutes")
+                if y.nar.days is not None and x.nar.days is None and (x.nar.sun or x.nar.at) and not _DAY.search(a):       # "tänd vid solnedgången och släck klockan elva varje dag"
+                    x = _single(f"{a} varje dag", now) if len(y.nar.days) == 7 else x
+                    if not isinstance(x, Del):
+                        return Nej(SLUT)
+                if x.nar.sun in ("sunset", "dusk") and y.nar.time and "05" < y.nar.time < "12" and not re.search(r"\b(?:morgon|bitti|förmiddag)", b, _FI):       # efter solnedgången är elva på kvällen
+                    y.nar.time = f"{int(y.nar.time[:2]) + 12}{y.nar.time[2:]}"
                 return [x, y]
             return x if isinstance(x, Nej) else y if isinstance(y, Nej) else Nej(VET_EJ)
     d = _single(text, now)
@@ -678,5 +906,5 @@ def beskriv(n: Nar, now: datetime, sol: datetime | None = None) -> str:
         elif sol:
             s += f", {f'{dag(sol, now)} '.lstrip()}omkring {kl(sol)[8:]}"
     else:
-        return f"{'varje gång' if n.mode == 'each' else 'nästa gång' if n.cond.get('edge') else 'när'} {villkoret(n.cond)}"
+        return f"{'varje gång' if n.mode == 'each' else 'nästa gång' if n.cond.get('edge') and n.cond['k'] != 'done' else 'när'} {villkoret(n.cond)}"
     return s + (f", om {villkoret(n.cond)}" if n.cond else "")

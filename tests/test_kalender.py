@@ -15,8 +15,9 @@ class Kal(CalendarEntity):
 
     def __init__(self, namn, skriv):
         self._attr_name, self._attr_unique_id = namn, namn
-        self._attr_supported_features = CalendarEntityFeature.CREATE_EVENT if skriv else CalendarEntityFeature(0)
-        self.ev = []
+        F = CalendarEntityFeature
+        self._attr_supported_features = {True: F.CREATE_EVENT | F.DELETE_EVENT | F.UPDATE_EVENT, False: F(0), "google": F.CREATE_EVENT | F.DELETE_EVENT, "caldav": F.CREATE_EVENT}[skriv]
+        self.ev, self.rrule = [], []
 
     @property
     def event(self):
@@ -27,9 +28,20 @@ class Kal(CalendarEntity):
         return [e for e in self.ev if dt(e.end) > start and dt(e.start) < end]
 
     async def async_create_event(self, **k):
-        self.ev.append(CalendarEvent(start=k["dtstart"], end=k["dtend"], summary=k["summary"]))
+        self.rrule.append(k.get("rrule"))
+        self.ev.append(CalendarEvent(start=k["dtstart"], end=k["dtend"], summary=k["summary"], description=k.get("description"), location=k.get("location"), uid=f"n{len(self.ev)}"))
+
+    async def async_delete_event(self, uid, recurrence_id=None, recurrence_range=None):
+        assert not recurrence_range                                   # aldrig alla kommande
+        self.ev = [e for e in self.ev if (e.uid, e.recurrence_id) != (uid, recurrence_id)]
+
+    async def async_update_event(self, uid, event, recurrence_id=None, recurrence_range=None):
+        assert CalendarEntityFeature.UPDATE_EVENT & self.supported_features
+        await self.async_delete_event(uid, recurrence_id)
+        await self.async_create_event(**event)
 
     def lagg(self, namn, a, b=None, **k):
+        k.setdefault("uid", f"{self.name}{len(self.ev)}")
         a = datetime.fromisoformat(a).replace(tzinfo=SE) if "T" in a else date.fromisoformat(a)
         self.ev.append(CalendarEvent(start=a, end=a + (timedelta(hours=1) if isinstance(a, datetime) else timedelta(days=1)) if b is None else datetime.fromisoformat(b).replace(tzinfo=SE), summary=namn, **k))
 
@@ -143,3 +155,103 @@ async def test_heter_det_nagot_annat_sags_det_som_finns(kal):
     visa(fam, jobb)
     assert await say("vilka möten har jag imorgon") == "Inga möten, men imorgon står det Tandläkare klockan 10.00 och Middag med Elsa klockan 18.00."
     assert await say("har jag några möten på onsdag") == "Nej, inga möten på onsdag."
+
+
+def finns(k, namn):
+    return [(e.start.isoformat()[:16], e.end.isoformat()[:16]) for e in k.ev if e.summary == namn]
+
+
+async def test_ta_bort_kraver_ja(kal):
+    hass, say, gjort, fam, jobb, ladda, visa = kal
+    await ladda(fam, jobb)
+    visa(fam, jobb)
+    assert await say("ta bort tandläkaren imorgon") == "Ska jag ta bort Tandläkare imorgon klockan 10.00?" and say.more
+    assert "låter jag bli" in await say("nej") and finns(fam, "Tandläkare")
+    await say("avboka tandläkaren")
+    assert await say("ja") == "Klart, Tandläkare är borttaget ur kalendern."
+    assert not finns(fam, "Tandläkare") and finns(fam, "Middag med Elsa")
+    assert await say("stryk mötet med banken på måndag") == "Den kalendern går inte att ändra i från Home Assistant."
+    assert await say("avboka frisören") == "Det hittar jag inte i kalendern."
+    assert await say("ta bort allt i kalendern imorgon") == "Ta en sak i taget i kalendern." and len(fam.ev) == 3
+
+
+@pytest.mark.parametrize("sort", [True, "google"])
+async def test_flytta(kal, sort):
+    """Med och utan stöd för att ändra: Google kan bara lägga till och ta bort."""
+    hass, say, gjort, fam, jobb, ladda, visa = kal
+    f = Kal("Familjen", sort)
+    f.ev = fam.ev
+    await ladda(f)
+    visa(f)
+    assert await say("flytta tandläkaren till måndag klockan två") == "Ska jag flytta Tandläkare imorgon klockan 10.00 till måndag klockan 14.00?" and say.more
+    assert finns(f, "Tandläkare") == [("2026-12-27T10:00", "2026-12-27T11:00")]
+    assert await say("ja") == "Klart, Tandläkare är flyttat till måndag klockan 14.00."
+    assert finns(f, "Tandläkare") == [("2026-12-28T14:00", "2026-12-28T15:00")]
+    await say("skjut fram middagen med elsa en timme")
+    await say("ja")
+    assert finns(f, "Middag med Elsa") == [("2026-12-27T19:00", "2026-12-27T22:00")] and [e.location for e in f.ev if e.summary == "Middag med Elsa"] == ["Bistron"]
+    await say("flytta sophämtningen till onsdag")
+    await say("ja")
+    assert finns(f, "Sophämtning") == [("2026-12-30", "2026-12-31")]
+    assert await say("flytta nyårsfesten") == "Till vilken dag och tid? Säg till exempel: flytta tandläkaren till måndag klockan tio" and say.more
+    assert await say("fredag klockan sju på kvällen") == "Ska jag flytta Nyårsfest på torsdag klockan 19.00 till fredag klockan 19.00?"
+    await say("nej")
+    assert finns(f, "Nyårsfest") == [("2026-12-31T19:00", "2027-01-01T01:00")]
+
+
+async def test_kalender_som_bara_gar_att_lagga_till_i(kal):
+    hass, say, gjort, fam, jobb, ladda, visa = kal
+    f = Kal("Familjen", "caldav")
+    f.ev = fam.ev
+    await ladda(f)
+    visa(f)
+    n = len(f.ev)
+    for t in ("ta bort tandläkaren imorgon", "flytta tandläkaren till måndag klockan tio"):
+        assert await say(t) == "Den kalendern går inte att ändra i från Home Assistant."
+        await say("ja")
+    assert len(f.ev) == n
+
+
+async def test_aterkommande(kal):
+    hass, say, gjort, fam, jobb, ladda, visa = kal
+    await ladda(fam)
+    visa(fam)
+    assert await say("boka fotboll varje tisdag klockan sex") == "Ska jag lägga in Fotboll varje tisdag klockan 18.00 till 19.00, första gången på tisdag, i kalendern Familjen?"
+    await say("ja")
+    assert fam.rrule == ["FREQ=WEEKLY;BYDAY=TU"] and finns(fam, "Fotboll") == [("2026-12-29T18:00", "2026-12-29T19:00")]
+    fam.lagg("Yoga", "2026-12-28T18:00", uid="y", recurrence_id="20261228T180000", rrule="FREQ=WEEKLY")
+    fam.lagg("Yoga", "2027-01-04T18:00", uid="y", recurrence_id="20270104T180000", rrule="FREQ=WEEKLY")
+    assert await say("ta bort yogan på måndag") == "Ska jag ta bort Yoga på måndag klockan 18.00, bara den gången?"
+    await say("ja")
+    assert finns(fam, "Yoga") == [("2027-01-04T18:00", "2027-01-04T19:00")]
+    s = await say("boka simning varje onsdag klockan fem fram till juni")
+    assert "Hur länge" in s and not finns(fam, "Simning"), s
+
+
+async def test_inkopslistan_ar_ingen_kalender(kal):
+    """"Ta bort mjölk" får aldrig röra en händelse som råkar heta så."""
+    hass, say, gjort, fam, jobb, ladda, visa = kal
+    fam.lagg("Köp mjölk", "2026-12-28T10:00")
+    await ladda(fam)
+    visa(fam)
+    for t in ("ta bort mjölk", "ta bort mjölk från inköpslistan", "ta bort timern", "flytta musiken till köket", "ställ in ugnen", "stäng av tv"):
+        s = await say(t, t)
+        assert "kalender" not in s.lower() and not s.startswith("Ska jag"), (t, s)
+        await say("ja", t)
+    assert finns(fam, "Köp mjölk")
+
+
+async def test_utan_behorighet(kal):
+    """Den som inte får styra kalendern i Home Assistant får det inte genom Tjelvar heller."""
+    from homeassistant.components.conversation import async_converse
+    from homeassistant.core import Context
+    hass, say, gjort, fam, jobb, ladda, visa = kal
+    await ladda(fam)
+    visa(fam)
+    await hass.auth.async_create_user("Ägare")                        # den första blir ägare och får allt
+    u = await hass.auth.async_create_user("Gäst", group_ids=["system-read-only"])
+
+    async def tala(t):
+        return (await async_converse(hass, t, "g", Context(user_id=u.id), "sv", say.agent)).response.speech["plain"]["speech"]
+    await tala("ta bort tandläkaren imorgon")
+    assert await tala("ja") == "Det gick inte att ändra i kalendern." and finns(fam, "Tandläkare")

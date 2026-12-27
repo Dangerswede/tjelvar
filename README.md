@@ -25,16 +25,23 @@ Styr Home Assistant på vanlig svenska. En liten modell läser vad som finns i d
 - "tänd fasadbelysningen en halvtimme före solnedgången varje dag"
 - "släck allt när alla har gått", "tänd i hallen varje gång ytterdörren öppnas"
 - "tänd i hallen när någon kommer hem om det är mörkt"
+- "tänd i hallen i fem minuter varje gång det blir rörelse i hallen"
+- "tänd i köket mellan sju och nio varje vardag", "sätt på fläkten i en halvtimme"
+- "släck i hallen när det inte har varit någon i hallen på tio minuter"
+- "säg till när tvätten är klar", "släck i köket när diskmaskinen är klar"
 - "höj värmen om det är kallare än 18 grader i sovrummet"
 - "väck mig klockan sju", "påminn mig klockan sex om att ställa ut soporna"
 - "vad har du planerat?", "väck mig inte på måndag", "ta bort alla planer"
 
 Svaret läser alltid upp tiden. Blev den fel säger du "nej" eller "nej, klockan åtta".
 
+Planerna är Tjelvars egna och inte automationer i Home Assistant. Du hittar dem genom att fråga "vad har du planerat?", eller i attributet `planerat` på Tjelvars enhet.
+
 **Kalendern**
 
 - "vad har jag i kalendern imorgon?", "när är tandläkaren?", "är jag ledig på fredag?"
-- "boka frisör på onsdag klockan tio"
+- "boka frisör på onsdag klockan tio", "boka fotboll varje tisdag klockan sex"
+- "flytta tandläkaren till måndag klockan två", "avboka middagen med Elsa"
 
 Rummen och prylarna får gärna ha engelska namn. Säger du "tänd i köket" hittar den Kitchen.
 
@@ -77,7 +84,7 @@ Pratar du med en högtalare och allt du styr finns i samma rum svarar Tjelvar ba
 | Svenska | **90,0 %** | 80,9 % | 41,1 % |
 | Engelska | **85,2 %** | 72,7 % | 6,7 % |
 
-Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget annat. Frågan före lås och portar var avstängd. Testet låstes innan version 1.3 skrevs, och siffrorna är från första körningen. Efteråt lades en spärr till mot att styra fel sorts sak. Med den blir det 90,0 och 87,1 %, och version 1.4 ger samma resultat.
+Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget annat. Frågan före lås och portar var avstängd. Testet låstes innan version 1.3 skrevs, och siffrorna är från första körningen. Efteråt lades en spärr till mot att styra fel sorts sak. Med den blir det 90,0 och 87,1 %, och version 1.5 ger samma resultat.
 
 **Ta siffrorna med en nypa salt.** Hemmen är andras, men meningarna är översatta till svenska av samma AI som byggde modellen. De är skriven text, inte tal. I ditt hem kan det bli både bättre och sämre.
 
@@ -88,7 +95,7 @@ Rätt betyder att exakt det som skulle ändras i hemmet ändrades och inget anna
 |---|---|---|
 | home-assistant-datasets, assist (95 st, svenska namn) | 84,2 % | 24,2 % |
 | home-assistant-datasets, assist-mini (50 st, svenska namn) | 88,0 % | 28,0 % |
-| home-assistant-datasets, frågor (38 st, varav 13 om kalendrar) | 71,1 % (1.4) | 2,6 % |
+| home-assistant-datasets, frågor (38 st, varav 13 om kalendrar) | 71,1 % (1.5) | 2,6 % |
 | 88 egna meningar i tre påhittade hem | 97,7 % | 10,2 % |
 | Home Assistants egna svenska testmeningar, halvan som inte använts i utvecklingen (402 st) | 90,5 % | 95,3 %* |
 | Vanliga svenska meningar som av misstag hade ändrat något hemma (1 500 st) | 0,5 % | – |
@@ -97,7 +104,7 @@ De tre första raderna har använts för att hitta fel, så de siffrorna är fö
 
 *De meningarna är skrivna för just den inbyggda tolken.
 
-Klockslag, villkor och kalender är mätta med 262 egna meningar, i fyra omgångar. Första gången de kördes blev 232 rätt (88,5 %). Sedan rättades felen, och 15 rader fick nytt facit. Nu blir alla rätt, men då är de inte längre ett prov. Samma AI skrev både meningarna och koden, så vänta dig fler fel i verkligheten.
+Klockslag, villkor och kalender är mätta med 402 egna meningar, i åtta omgångar. Första gången de kördes blev 357 rätt (88,8 %). Sämst gick en omgång om start och slut som skrevs när koden var klar, 27 av 38. Sedan rättades felen, och 22 rader fick nytt facit. Nu blir alla rätt, men då är de inte längre ett prov. Samma AI skrev både meningarna och koden, så vänta dig fler fel i verkligheten.
 
 </details>
 
@@ -110,6 +117,8 @@ Svarstiden är omkring 10 ms per mening på en serverprocessor. Raspberry Pi och
 - Ska ett lås öppnas senare frågar den när du säger det, inte när det är dags.
 - Går tiden eller villkoret inte att förstå gör den inget alls, hellre än att göra det på en gång.
 - Det som är planerat finns kvar efter en omstart. Var Home Assistant avstängt mer än fem minuter förbi klockslaget görs det inte i efterhand. Då får du en notis, och likaså om något inte gick att göra.
+- Något som ska vara på en stund stängs av igen också om Home Assistant startas om under tiden. Lås och garageportar öppnas aldrig av sig själva när tiden är slut.
+- Händelser i kalendern läggs in, flyttas och tas bort först efter ett ja. Av det som återkommer ändras bara den gång du säger.
 - En fråga ändrar aldrig något: "är musiken pausad?" pausar inte musiken.
 - Är modellen osäker frågar den "Menade du …?" i stället för att gissa.
 - Den kan bara peka på saker som finns i hemmet, så den kan inte hitta på en enhet.
@@ -119,11 +128,10 @@ Svarstiden är omkring 10 ms per mening på en serverprocessor. Raspberry Pi och
 ## Det den inte kan
 
 - Föra samtal eller svara på frågor om världen. Det gör reservagenten.
-- Start och slut i samma mening, som "tänd mellan sju och nio". Säg dem var för sig.
-- Vänta på att en maskin blir klar, som "släck när tvätten är klar".
+- Vänta på en maskin som inte syns i Home Assistant. Den behöver visa status, sluttid eller effekt, till exempel genom en smart kontakt. Avbryts programmet kan det räknas som klart.
 - Fler än två villkor på en gång, eller "annars".
 - Väcka eller påminna i webbläsaren. Det kräver en högtalare eller telefon som kan ringa. Ha en annan väckarklocka också när det är viktigt.
-- Flytta eller ta bort händelser i kalendern, eller lägga in sådana som återkommer.
+- Ändra i kalendrar som Home Assistant bara kan läsa. I CalDAV går det att lägga in men inte att flytta eller ta bort. I Google följer inbjudna inte med när något flyttas.
 - Styra hemlarm.
 - Spela en viss artist eller låt utan en spelare som går att söka i. Det brukar kräva Music Assistant.
 - Städa ett enskilt rum, om inte dammsugarens integration stöder `vacuum.clean_area`.

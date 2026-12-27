@@ -1,4 +1,5 @@
 # Första körningen gav 56 av 66. Fem rader fick sedan nytt facit, för att det gick att göra mer än jag trodde: vid elva, vid elvatiden, vid åtta, när jag kommer hem och alla lampor är släckta.
+# I version 1.5 går det att vänta på en maskin. En rad som förut skulle vägras fick därför nytt facit.
 # Andra omgången: så som taligenkänning och vardagstal ser ut. Skriven efter första körningen av planer.txt, före rättning mot den här filen.
 Släck i hallen klockan 22:00. => släck i hallen | @2026-12-26T22:00
 Tänd i köket kl. 7. => tänd i köket | @2026-12-27T07:00
@@ -43,7 +44,7 @@ stäng av julgranen när alla lampor är släckta => stäng av julgranen | när 
 fäll in markisen om det blåser => fäll in markisen | om väder wind
 fäll in markisen om det börjar regna => fäll in markisen | när väder regn
 sänk värmen om altandörren öppnas => sänk värmen | när state Altandörr open
-när diskmaskinen är klar kan du släcka i köket => | vägra
+när diskmaskinen är klar kan du släcka i köket => kan du släcka i köket | när klar diskmaskin
 Väck mig klockan 6:30. => !väck | @2026-12-27T06:30
 kan du väcka mig klockan halv sju på måndag => !väck | @2026-12-28T06:30
 väck mig imorgon klockan sju => !väck | @2026-12-27T07:00

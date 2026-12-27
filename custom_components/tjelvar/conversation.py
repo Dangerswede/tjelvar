@@ -232,8 +232,10 @@ class TjelvarAgent(Senare, conversation.ConversationEntity):
         vantar = any(f.intent.startswith("timer") for f in frames)                            # "om tio minuter" sköts av en timer
         if any(f.intent not in CHAT | READS | FREE for f in frames) and (syfta.later(text) or not sen and not vantar and tid.nagot(text)):       # "släck klockan tio" får inte släcka nu
             return await self._fallback(user_input, chat_log)
+        if any(f.intent == "timer_start" and f.slots.get("cmd") for f in frames) and not sen and tid.langd_utan_om(text):          # "i en halvtimme" är inte "om en halvtimme"
+            return self._say(user_input, chat_log, f"{tid.VAND}.", error=True)
         ops = resolve(home, frames, here, asked[0] if asked and intents == ["repeat"] else mem.last)
-        if any(o.act == "unknown" for o in ops):
+        if any(o.act == "unknown" or o.act == "play_media" and not o.args.get("q") for o in ops):
             return await self._fallback(user_input, chat_log)
 
         for o in ops:
@@ -358,6 +360,13 @@ class TjelvarAgent(Senare, conversation.ConversationEntity):
         return [x["summary"] for x in got[todo]["items"]]
 
     async def _run(self, user_input, chat_log, home: Home, here: str | None, ops: list[Op], mem: Memory) -> conversation.ConversationResult:
+        said, ok, failed, more = await self._utfor(user_input, home, ops, mem)
+        if not failed and not more and self._short(user_input, home, here, ops):
+            said = []                                  # blir "Klart."
+        return self._say(user_input, chat_log, replies.merge(said), error=failed and not ok, more=more, ids=ok, query=all(o.act in QUERIES for o in ops))
+
+    async def _utfor(self, user_input, home: Home, ops: list[Op], mem: Memory) -> tuple[list[str], list[str], bool, bool]:
+        """Gör åtgärderna. Ger svaren, enheterna som lyckades, om något gick fel och om en motfråga väntar."""
         said, failed, more = [], False, False
         ok: list[str] = []
         for op in ops:
@@ -378,9 +387,7 @@ class TjelvarAgent(Senare, conversation.ConversationEntity):
             if op.ids or op.places:
                 mem.last = op
         mem.turn = ops
-        if not failed and not more and self._short(user_input, home, here, ops):
-            said = []                                  # blir "Klart."
-        return self._say(user_input, chat_log, replies.merge(said), error=failed and not ok, more=more, ids=ok, query=all(o.act in QUERIES for o in ops))
+        return said, ok, failed, more
 
     def _say(self, user_input, chat_log, text: str, *, error=False, more=False, ids=(), query=False) -> conversation.ConversationResult:
         r = intent.IntentResponse(language=user_input.language)
